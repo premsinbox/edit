@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,7 +17,7 @@ class DashboardScreen extends GetView<DashboardController> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bulk Certificate Editor'),
+        title: const Text('Bulk Image'),
         actions: [
           IconButton(
             tooltip: 'Theme',
@@ -53,11 +56,13 @@ class DashboardScreen extends GetView<DashboardController> {
                     builder: (context, constraints) {
                       return SliverGrid.builder(
                         itemCount: controller.visibleProjects.length,
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: (constraints.crossAxisExtent / 280)
+                              .floor()
+                              .clamp(1, 4),
                           crossAxisSpacing: 14,
                           mainAxisSpacing: 14,
-                          childAspectRatio: 1.1,
+                          mainAxisExtent: 270,
                         ),
                         itemBuilder: (context, index) {
                           final project = controller.visibleProjects[index];
@@ -85,25 +90,24 @@ class _DashboardHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            SizedBox(
-              width: 360,
+            Expanded(
               child: TextField(
                 decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: Icon(Icons.search, size: 32),
                   hintText: 'Search projects',
                 ),
                 onChanged: (value) => controller.query.value = value,
               ),
             ),
-            FilledButton.icon(
+            const SizedBox(width: 12),
+            IconButton.filled(
+              tooltip: 'Create new project',
               onPressed: controller.createProject,
+              iconSize: 40,
+              padding: const EdgeInsets.all(12),
               icon: const Icon(Icons.add),
-              label: const Text('Create new project'),
             ),
           ],
         ),
@@ -151,14 +155,7 @@ class _ProjectCard extends GetView<DashboardController> {
                 color: Theme.of(context).canvasColor,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: CustomPaint(
-                    painter: CertificatePainter(
-                      project: project,
-                      pageIndex: 0,
-                      images: const {},
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
+                  child: _ProjectPreview(project: project),
                 ),
               ),
             ),
@@ -179,6 +176,8 @@ class _ProjectCard extends GetView<DashboardController> {
                         const SizedBox(height: 2),
                         Text(
                           '$pageCount pages · ${_relative(project.updatedAt)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -280,4 +279,95 @@ class _EmptyDashboard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ProjectPreview extends StatefulWidget {
+  const _ProjectPreview({required this.project});
+  final CertificateProject project;
+
+  @override
+  State<_ProjectPreview> createState() => _ProjectPreviewState();
+}
+
+class _ProjectPreviewState extends State<_ProjectPreview> {
+  Map<String, ui.Image> _images = {};
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProjectPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.project != widget.project) _load();
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    final loaded = <String, ui.Image>{};
+    final project = widget.project;
+    final paths = <String>{
+      for (final background in project.backgrounds)
+        if (background.path != null) background.path!,
+      for (final background in project.pageBackgroundOverrides.values)
+        if (background.path != null) background.path!,
+      for (final element in CertificatePainter.elementsForPage(project, 0))
+        if (element.assetPath != null) element.assetPath!,
+    };
+    for (final path in paths) {
+      try {
+        final codec = await ui.instantiateImageCodec(
+          await File(path).readAsBytes(),
+          targetWidth: 480,
+        );
+        try {
+          loaded[path] = (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      } catch (_) {
+        /* A missing asset keeps the project card accessible. */
+      }
+    }
+    if (!mounted || generation != _generation) {
+      for (final image in loaded.values) {
+        image.dispose();
+      }
+      return;
+    }
+    final previous = _images;
+    setState(() => _images = loaded);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final image in previous.values) {
+        image.dispose();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    for (final image in _images.values) {
+      image.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: AspectRatio(
+      aspectRatio: widget.project.pageSize.aspectRatio,
+      child: CustomPaint(
+        painter: CertificatePainter(
+          project: widget.project,
+          pageIndex: 0,
+          images: _images,
+        ),
+        child: const SizedBox.expand(),
+      ),
+    ),
+  );
 }

@@ -17,8 +17,9 @@ class CertificateProject {
     required this.rows,
     required this.masterElements,
     required this.pageOverrides,
+    this.pageBackgroundOverrides = const {},
     this.pageSize = AppConstants.pageSize,
-    this.pairingMode = BackgroundPairingMode.orderRepeating,
+    this.pairingMode = BackgroundPairingMode.oneForAll,
     this.pairingColumn = 'Bg',
     this.isTemplate = false,
     this.trashedAt,
@@ -28,7 +29,7 @@ class CertificateProject {
     final now = DateTime.now();
     return CertificateProject(
       id: now.microsecondsSinceEpoch.toString(),
-      name: name ?? 'Untitled Certificate',
+      name: name ?? 'Untitled image project',
       createdAt: now,
       updatedAt: now,
       backgrounds: const [],
@@ -46,6 +47,7 @@ class CertificateProject {
   final List<CertificateRow> rows;
   final List<CertificateElement> masterElements;
   final Map<int, Map<String, CertificateElement>> pageOverrides;
+  final Map<int, BackgroundImageModel> pageBackgroundOverrides;
   final Size pageSize;
   final BackgroundPairingMode pairingMode;
   final String pairingColumn;
@@ -67,6 +69,9 @@ class CertificateProject {
         key.toString(),
         value.map((k, v) => MapEntry(k, v.toJson())),
       ),
+    ),
+    'pageBackgroundOverrides': pageBackgroundOverrides.map(
+      (page, background) => MapEntry(page.toString(), background.toJson()),
     ),
     'pageSize': {'width': pageSize.width, 'height': pageSize.height},
     'pairingMode': pairingMode.name,
@@ -122,6 +127,15 @@ class CertificateProject {
         );
         return MapEntry(int.tryParse(key) ?? 0, items);
       }),
+      pageBackgroundOverrides:
+          ((projectJson['pageBackgroundOverrides'] as Map?) ?? {}).map(
+            (page, background) => MapEntry(
+              int.parse(page.toString()),
+              BackgroundImageModel.fromJson(
+                (background as Map).cast<String, dynamic>(),
+              ),
+            ),
+          ),
       pageSize: Size(
         (pageSizeJson['width'] as num?)?.toDouble() ?? AppConstants.pageWidth,
         (pageSizeJson['height'] as num?)?.toDouble() ?? AppConstants.pageHeight,
@@ -143,6 +157,7 @@ class CertificateProject {
     List<CertificateRow>? rows,
     List<CertificateElement>? masterElements,
     Map<int, Map<String, CertificateElement>>? pageOverrides,
+    Map<int, BackgroundImageModel>? pageBackgroundOverrides,
     Size? pageSize,
     BackgroundPairingMode? pairingMode,
     String? pairingColumn,
@@ -159,6 +174,8 @@ class CertificateProject {
       rows: rows ?? this.rows,
       masterElements: masterElements ?? this.masterElements,
       pageOverrides: pageOverrides ?? this.pageOverrides,
+      pageBackgroundOverrides:
+          pageBackgroundOverrides ?? this.pageBackgroundOverrides,
       pageSize: pageSize ?? this.pageSize,
       pairingMode: pairingMode ?? this.pairingMode,
       pairingColumn: pairingColumn ?? this.pairingColumn,

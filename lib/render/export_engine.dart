@@ -14,6 +14,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../core/constants/app_constants.dart';
 import '../core/utils/file_sanitizer.dart';
 import '../data/models/certificate_project.dart';
+import '../data/models/certificate_element.dart';
 import '../data/models/export_options.dart';
 import 'certificate_painter.dart';
 import 'text_template_engine.dart';
@@ -30,9 +31,21 @@ class ExportEngine {
     required ValueChanged<ExportProgress> onProgress,
     bool Function()? shouldCancel,
   }) async {
+    if (pageIndexes.isEmpty) throw StateError('No active data rows to export.');
+    if (pageIndexes.any(
+      (index) => index < 0 || index >= project.activeRows.length,
+    )) {
+      throw StateError('The data changed. Select the images again.');
+    }
     final docs = await getApplicationDocumentsDirectory();
     final output = Directory(
-      p.join(docs.path, AppConstants.projectsFolder, 'exports', project.id),
+      p.join(
+        docs.path,
+        AppConstants.projectsFolder,
+        'exports',
+        project.id,
+        DateTime.now().microsecondsSinceEpoch.toString(),
+      ),
     );
     await output.create(recursive: true);
     final created = <File>[];
@@ -51,6 +64,7 @@ class ExportEngine {
                 .take(AppConstants.pdfSplitEvery)
                 .toList();
         final document = pw.Document();
+        var renderedPages = 0;
         for (var i = 0; i < chunk.length; i++) {
           if (shouldCancel?.call() ?? false) {
             return ExportResult(
@@ -65,15 +79,20 @@ class ExportEngine {
             final image = pw.MemoryImage(png);
             document.addPage(
               pw.Page(
-                pageFormat: pdf.PdfPageFormat.a4.landscape,
+                pageFormat: pdf.PdfPageFormat(
+                  project.pageSize.width * 72 / 150,
+                  project.pageSize.height * 72 / 150,
+                ),
                 build: (_) => pw.Center(child: pw.Image(image)),
               ),
             );
+            renderedPages++;
           } catch (error) {
             failures.add('Page ${page + 1}: $error');
           }
           onProgress(ExportProgress(i + chunkStart + 1, pageIndexes.length));
         }
+        if (renderedPages == 0) continue;
         final file = File(
           p.join(
             output.path,
@@ -120,16 +139,47 @@ class ExportEngine {
       );
       final encoder = ZipFileEncoder();
       encoder.create(zip.path);
-      for (final file in created) {
-        encoder.addFile(file);
+      try {
+        for (final file in created) {
+          await encoder.addFile(file);
+        }
+      } finally {
+        await encoder.close();
       }
-      encoder.close();
       created.add(zip);
     }
     return ExportResult(createdFiles: created, failures: failures);
   }
 
   Future<Uint8List> _renderPng(int pageIndex, int dpi) async {
+    final painter = CertificatePainter(
+      project: project,
+      pageIndex: pageIndex,
+      images: images,
+    );
+    final background = painter.backgroundForPage(
+      project.activeRows[pageIndex],
+      pageIndex,
+    );
+    if (background?.path != null && !images.containsKey(background!.path)) {
+      throw StateError(
+        'Master image is unavailable. Add it again before exporting.',
+      );
+    }
+    for (final element in CertificatePainter.elementsForPage(
+      project,
+      pageIndex,
+    )) {
+      if (!element.hidden &&
+          (element.type == CertificateElementType.image ||
+              element.type == CertificateElementType.signature) &&
+          element.assetPath != null &&
+          !images.containsKey(element.assetPath)) {
+        throw StateError(
+          'An artwork image is unavailable. Replace it before exporting.',
+        );
+      }
+    }
     final scale = dpi / 150;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
@@ -141,12 +191,21 @@ class ExportEngine {
       images: images,
     ).paintRaw(canvas);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(
-      (pageSize.width * scale).round(),
-      (pageSize.height * scale).round(),
-    );
-    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-    return byteData!.buffer.asUint8List();
+    try {
+      final image = await picture.toImage(
+        (pageSize.width * scale).round(),
+        (pageSize.height * scale).round(),
+      );
+      try {
+        final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData == null) throw StateError('Could not encode this image.');
+        return byteData.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      picture.dispose();
+    }
   }
 
   Future<File> _writeBytes(
@@ -183,7 +242,10 @@ class ExportEngine {
     final document = pw.Document();
     document.addPage(
       pw.Page(
-        pageFormat: pdf.PdfPageFormat.a4.landscape,
+        pageFormat: pdf.PdfPageFormat(
+          project.pageSize.width * 72 / 150,
+          project.pageSize.height * 72 / 150,
+        ),
         build: (_) => pw.Center(child: pw.Image(pw.MemoryImage(png))),
       ),
     );

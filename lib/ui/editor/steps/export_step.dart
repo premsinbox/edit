@@ -17,6 +17,38 @@ class ExportStep extends GetView<ProjectController> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!controller.canDesign)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    const Icon(Icons.file_download_outlined, size: 64),
+                    const SizedBox(height: 12),
+                    Text(
+                      controller.hasBackgrounds
+                          ? 'Add data rows to export images.'
+                          : 'Add a master image before exporting.',
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed:
+                          () => controller.setStep(
+                            controller.hasBackgrounds
+                                ? ProjectStep.data
+                                : ProjectStep.images,
+                          ),
+                      icon: const Icon(Icons.add, size: 36),
+                      label: Text(
+                        controller.hasBackgrounds
+                            ? 'Add data'
+                            : 'Add master image',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           _ExportToolbar(export: export),
           const SizedBox(height: 12),
           if (rows.isEmpty)
@@ -306,15 +338,20 @@ class _ExportOptions extends StatelessWidget {
                 ),
               ] else
                 FilledButton.icon(
-                  onPressed: export.export,
+                  onPressed:
+                      export.projectController.canDesign ? export.export : null,
                   icon: const Icon(Icons.download),
-                  label: const Text('Export'),
+                  label: Text(
+                    'Generate ${export.selectedPages.isEmpty ? export.projectController.activeRows.length : export.selectedPages.length} images',
+                  ),
                 ),
               if (export.result.value != null) ...[
                 const Divider(height: 24),
                 Text(
                   export.result.value!.cancelled
                       ? 'Export cancelled'
+                      : export.result.value!.failures.isNotEmpty
+                      ? 'Export finished with errors'
                       : 'Export complete',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),

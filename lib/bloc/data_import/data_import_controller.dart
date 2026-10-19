@@ -9,5 +9,5 @@ class DataImportController extends GetxController {
 
   Future<void> pickAndPreview() => projectController.importDataFile();
 
-  void commit() => projectController.commitWorkbook();
+  bool commit() => projectController.commitWorkbook();
 }

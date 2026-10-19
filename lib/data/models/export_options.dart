@@ -4,13 +4,13 @@ enum ExportSizePreset { original, a4Portrait, a4Landscape, letter, a3 }
 
 class ExportOptions {
   const ExportOptions({
-    this.format = ExportFormat.pdf,
+    this.format = ExportFormat.png,
     this.quality = 90,
     this.dpi = 300,
     this.sizePreset = ExportSizePreset.original,
     this.onePdfPerCertificate = false,
     this.zipBundle = false,
-    this.filenamePattern = '{project}_{Name}_{#}',
+    this.filenamePattern = '{project}_{#}',
   });
 
   final ExportFormat format;

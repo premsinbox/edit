@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Flutter Application 2</string>
+	<string>Bulk Image</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -46,10 +46,8 @@
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>This app uses the camera to capture map-stamped photos.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app uses location to stamp address and coordinates on the camera view.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This app uses location to stamp address and coordinates on the camera view.</string>
+	<string>Capture a master image or shared artwork for your bulk image project.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Select a master image or artwork to apply to generated images.</string>
 </dict>
 </plist>

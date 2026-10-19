@@ -8,8 +8,6 @@ class CropController extends GetxController {
   CropController(this.projectController);
 
   final ProjectController projectController;
-  final applyToSelected = false.obs;
-  final currentPreset = 'Free'.obs;
 
   static const List<String> presets = [
     'Free',
@@ -37,13 +35,11 @@ class CropController extends GetxController {
     String label, {
     double nativeAspect = 1.414,
   }) {
-    currentPreset.value = label;
     if (label == 'Free') {
       projectController.updateBackground(
         background.copyWith(
           crop: background.crop.copyWith(aspectLabel: 'Free'),
         ),
-        applyToSelected: applyToSelected.value,
       );
       return;
     }
@@ -55,17 +51,11 @@ class CropController extends GetxController {
     // => (cropW / cropH) = R * (imgH / imgW) = R / nativeAspect!
     final normalizedAspect = ratio / nativeAspect;
     final crop = _centerCrop(normalizedAspect, label);
-    projectController.updateBackground(
-      background.copyWith(crop: crop),
-      applyToSelected: applyToSelected.value,
-    );
+    projectController.updateBackground(background.copyWith(crop: crop));
   }
 
   void updateCrop(BackgroundImageModel background, CropData crop) {
-    projectController.updateBackground(
-      background.copyWith(crop: crop),
-      applyToSelected: applyToSelected.value,
-    );
+    projectController.updateBackground(background.copyWith(crop: crop));
   }
 
   void shift(BackgroundImageModel background, double dx, double dy) {
@@ -104,4 +94,3 @@ class CropController extends GetxController {
     );
   }
 }
-

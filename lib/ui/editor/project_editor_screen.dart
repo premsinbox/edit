@@ -26,152 +26,109 @@ class ProjectEditorScreen extends StatelessWidget {
       Get.put(ExportController(controller));
     }
 
-    void handleStepSelection(int index) {
-      final target = ProjectStep.values[index];
-      if (target == ProjectStep.images || target == ProjectStep.data) {
-        controller.setStep(target);
-        return;
-      }
-
-      if (!controller.canDesign) {
-        if (!controller.hasBackgrounds && !controller.hasData) {
-          Get.snackbar(
-            'Setup Incomplete',
-            'Please add at least one background image and import data before designing.',
-            snackPosition: SnackPosition.BOTTOM,
-            backgroundColor: Colors.black87,
-            colorText: Colors.white,
-            duration: const Duration(seconds: 3),
-          );
-        } else if (!controller.hasBackgrounds) {
-          Get.snackbar(
-            'Background Required',
-            'Please add a background image in the Images tab first.',
-            snackPosition: SnackPosition.BOTTOM,
-            backgroundColor: Colors.black87,
-            colorText: Colors.white,
-            duration: const Duration(seconds: 3),
-          );
-        } else {
-          Get.snackbar(
-            'Data Required',
-            'Please import an Excel or CSV file in the Data tab first.',
-            snackPosition: SnackPosition.BOTTOM,
-            backgroundColor: Colors.black87,
-            colorText: Colors.white,
-            duration: const Duration(seconds: 3),
-          );
-        }
-        return;
-      }
-
-      controller.setStep(target);
-    }
+    void handleStepSelection(int index) =>
+        controller.setStep(ProjectStep.values[index]);
 
     return PopScope(
       canPop: true,
       onPopInvokedWithResult:
           (_, __) => controller.flushAutosave(snapshotLabel: 'Closed project'),
-      child: Obx(
-        () {
-          final canDesign = controller.canDesign;
+      child: Obx(() {
+        final selectedStep = controller.step.value;
 
-          return Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                tooltip: 'Back',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: () async {
-                  await controller.flushAutosave(
-                    snapshotLabel: 'Closed project',
-                  );
-                  Get.back();
-                },
-              ),
-              title: _EditableProjectTitle(controller: controller),
-              actions: [
-                if (controller.autosaving.value)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Center(
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+        return Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () async {
+                await controller.flushAutosave(snapshotLabel: 'Closed project');
+                Get.back();
+              },
+            ),
+            title: _EditableProjectTitle(controller: controller),
+            actions: [
+              if (controller.autosaving.value)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   ),
-                IconButton(
-                  tooltip: 'Undo',
-                  onPressed: controller.undo,
-                  icon: const Icon(Icons.undo),
                 ),
-                IconButton(
-                  tooltip: 'Redo',
-                  onPressed: controller.redo,
-                  icon: const Icon(Icons.redo),
-                ),
-              ],
-            ),
-            body: LayoutBuilder(
+              IconButton(
+                tooltip: 'Undo',
+                onPressed: controller.undo,
+                icon: const Icon(Icons.undo),
+              ),
+              IconButton(
+                tooltip: 'Redo',
+                onPressed: controller.redo,
+                icon: const Icon(Icons.redo),
+              ),
+            ],
+          ),
+          bottomNavigationBar:
+              MediaQuery.sizeOf(context).width >= 980
+                  ? null
+                  : NavigationBar(
+                    height: 88,
+                    selectedIndex: selectedStep.index,
+                    onDestinationSelected: handleStepSelection,
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.image_outlined, size: 36),
+                        label: 'Master',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.table_chart_outlined, size: 36),
+                        label: 'Data',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.design_services_outlined, size: 36),
+                        label: 'Design',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.download_outlined, size: 36),
+                        label: 'Export',
+                      ),
+                    ],
+                  ),
+          body: SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 980;
-                final content = _StepContent(step: controller.step.value);
+                final content = _StepContent(step: selectedStep);
 
                 if (wide) {
                   return Row(
                     children: [
                       NavigationRail(
-                        selectedIndex: controller.step.value.index,
+                        selectedIndex: selectedStep.index,
                         labelType: NavigationRailLabelType.all,
                         onDestinationSelected: handleStepSelection,
-                        destinations: [
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.image_outlined),
-                            selectedIcon: Icon(Icons.image),
-                            label: Text('Images'),
+                        destinations: const [
+                          NavigationRailDestination(
+                            icon: Icon(Icons.image_outlined, size: 36),
+                            label: Text('Master'),
                           ),
-                          const NavigationRailDestination(
-                            icon: Icon(Icons.table_chart_outlined),
-                            selectedIcon: Icon(Icons.table_chart),
+                          NavigationRailDestination(
+                            icon: Icon(Icons.table_chart_outlined, size: 36),
                             label: Text('Data'),
                           ),
                           NavigationRailDestination(
                             icon: Icon(
-                              canDesign
-                                  ? Icons.design_services_outlined
-                                  : Icons.lock_outline,
-                              color: canDesign ? null : Colors.grey,
+                              Icons.design_services_outlined,
+                              size: 36,
                             ),
-                            selectedIcon: Icon(
-                              canDesign
-                                  ? Icons.design_services
-                                  : Icons.lock,
-                              color: canDesign ? null : Colors.grey,
-                            ),
-                            label: Text(
-                              canDesign ? 'Design' : 'Design (Locked)',
-                              style: TextStyle(
-                                color: canDesign ? null : Colors.grey,
-                              ),
-                            ),
+                            label: Text('Design'),
                           ),
                           NavigationRailDestination(
-                            icon: Icon(
-                              canDesign
-                                  ? Icons.download_outlined
-                                  : Icons.lock_outline,
-                              color: canDesign ? null : Colors.grey,
-                            ),
-                            selectedIcon: Icon(
-                              canDesign ? Icons.download : Icons.lock,
-                              color: canDesign ? null : Colors.grey,
-                            ),
-                            label: Text(
-                              canDesign ? 'Export' : 'Export (Locked)',
-                              style: TextStyle(
-                                color: canDesign ? null : Colors.grey,
-                              ),
-                            ),
+                            icon: Icon(Icons.download_outlined, size: 36),
+                            label: Text('Export'),
                           ),
                         ],
                       ),
@@ -181,60 +138,12 @@ class ProjectEditorScreen extends StatelessWidget {
                   );
                 }
 
-                return Column(
-                  children: [
-                    Expanded(child: content),
-                    NavigationBar(
-                      selectedIndex: controller.step.value.index,
-                      onDestinationSelected: handleStepSelection,
-                      destinations: [
-                        const NavigationDestination(
-                          icon: Icon(Icons.image_outlined),
-                          selectedIcon: Icon(Icons.image),
-                          label: 'Images',
-                        ),
-                        const NavigationDestination(
-                          icon: Icon(Icons.table_chart_outlined),
-                          selectedIcon: Icon(Icons.table_chart),
-                          label: 'Data',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(
-                            canDesign
-                                ? Icons.design_services_outlined
-                                : Icons.lock_outline,
-                            color: canDesign ? null : Colors.grey,
-                          ),
-                          selectedIcon: Icon(
-                            canDesign
-                                ? Icons.design_services
-                                : Icons.lock,
-                            color: canDesign ? null : Colors.grey,
-                          ),
-                          label: canDesign ? 'Design' : 'Design (Locked)',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(
-                            canDesign
-                                ? Icons.download_outlined
-                                : Icons.lock_outline,
-                            color: canDesign ? null : Colors.grey,
-                          ),
-                          selectedIcon: Icon(
-                            canDesign ? Icons.download : Icons.lock,
-                            color: canDesign ? null : Colors.grey,
-                          ),
-                          label: canDesign ? 'Export' : 'Export (Locked)',
-                        ),
-                      ],
-                    ),
-                  ],
-                );
+                return content;
               },
             ),
-          );
-        },
-      ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -298,16 +207,16 @@ class _EditableProjectTitleState extends State<_EditableProjectTitle> {
           controller: _textCtrl,
           focusNode: _focusNode,
           autofocus: true,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            isDense: true,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
             ),
+            isDense: true,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             suffixIcon: IconButton(
               icon: const Icon(Icons.check, size: 18),
               onPressed: _submit,
@@ -336,19 +245,18 @@ class _EditableProjectTitleState extends State<_EditableProjectTitle> {
               child: Text(
                 widget.controller.value.name,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
             const SizedBox(width: 6),
             Icon(
               Icons.edit_outlined,
               size: 16,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: .5),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .5),
             ),
           ],
         ),

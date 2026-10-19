@@ -17,19 +17,43 @@ class DataStep extends GetView<ProjectController> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(
+            'Turn spreadsheet rows into images',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Each non-empty row generates one image. Add column variables to the master in Design, then position them once for the entire batch. Excel files must use .xlsx format.',
+          ),
+          const SizedBox(height: 16),
+          if (controller.importError.value != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                controller.importError.value!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
-                onPressed: importController.pickAndPreview,
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Import Excel / CSV / TSV'),
+                onPressed:
+                    controller.importing.value
+                        ? null
+                        : importController.pickAndPreview,
+                icon: const Icon(Icons.upload_file, size: 36),
+                label: Text(
+                  controller.importing.value
+                      ? 'Reading files…'
+                      : 'Import Excel / CSV / TSV',
+                ),
               ),
               OutlinedButton.icon(
-                onPressed: controller.addEmptyRow,
-                icon: const Icon(Icons.add),
+                onPressed: () => showAddDataRow(context),
+                icon: const Icon(Icons.add, size: 36),
                 label: const Text('Add Row'),
               ),
               Chip(
@@ -53,9 +77,11 @@ class DataStep extends GetView<ProjectController> {
                       children: [
                         const Icon(Icons.preview_outlined),
                         const SizedBox(width: 8),
-                        Text(
-                          'Import Preview & Configuration',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        Expanded(
+                          child: Text(
+                            'Import preview',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         ),
                       ],
                     ),
@@ -65,24 +91,33 @@ class DataStep extends GetView<ProjectController> {
                       runSpacing: 12,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        DropdownButton<int>(
-                          value: controller.selectedSheetIndex.value,
-                          items: [
-                            for (var i = 0; i < workbook.sheets.length; i++)
-                              DropdownMenuItem(
-                                value: i,
-                                child: Text('Sheet: ${workbook.sheets[i].name}'),
-                              ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              controller.selectedSheetIndex.value = value;
-                            }
-                          },
+                        SizedBox(
+                          width: 260,
+                          child: DropdownButton<int>(
+                            isExpanded: true,
+                            value: controller.selectedSheetIndex.value,
+                            items: [
+                              for (var i = 0; i < workbook.sheets.length; i++)
+                                DropdownMenuItem(
+                                  value: i,
+                                  child: Text(
+                                    workbook.sheets[i].name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                controller.selectedSheetIndex.value = value;
+                                controller.headerRow.value = 0;
+                              }
+                            },
+                          ),
                         ),
                         SizedBox(
                           width: 170,
                           child: TextFormField(
+                            key: ValueKey(controller.selectedSheetIndex.value),
                             initialValue: '${controller.headerRow.value + 1}',
                             decoration: const InputDecoration(
                               labelText: 'Header Row (1-indexed)',
@@ -91,17 +126,19 @@ class DataStep extends GetView<ProjectController> {
                             ),
                             keyboardType: TextInputType.number,
                             onChanged: (value) {
-                              controller.headerRow.value =
-                                  ((int.tryParse(value) ?? 1) - 1).clamp(0, 999);
+                              controller
+                                  .headerRow
+                                  .value = ((int.tryParse(value) ?? 1) - 1)
+                                  .clamp(0, 999);
                             },
                           ),
                         ),
                         FilledButton.icon(
                           onPressed: () {
-                            importController.commit();
+                            if (!importController.commit()) return;
                             Get.snackbar(
                               'Imported Data',
-                              'Loaded ${controller.value.rows.length} certificates',
+                              '${controller.value.rows.length} rows ready • ${controller.activeRows.length} images will be generated',
                               snackPosition: SnackPosition.BOTTOM,
                             );
                           },
@@ -109,6 +146,20 @@ class DataStep extends GetView<ProjectController> {
                           label: const Text('Confirm & Use Data'),
                         ),
                       ],
+                    ),
+                    if (workbook.sheets.length > 1)
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        value: controller.importAllSheets.value,
+                        title: const Text('Combine all files and worksheets'),
+                        subtitle: const Text(
+                          'Use this header row in every sheet. Columns are merged by name; missing values stay blank.',
+                        ),
+                        onChanged:
+                            (value) => controller.importAllSheets.value = value,
+                      ),
+                    const Text(
+                      'Import replaces the current data and resets page-specific edits. Master artwork is kept.',
                     ),
                     const SizedBox(height: 14),
                     const _PreviewTable(),
@@ -122,31 +173,27 @@ class DataStep extends GetView<ProjectController> {
           const SizedBox(height: 16),
           _DataTable(),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              FilledButton.icon(
-                onPressed: controller.canDesign
+          FilledButton.icon(
+            onPressed:
+                controller.canDesign
                     ? () => controller.setStep(ProjectStep.design)
                     : () {
-                        if (!controller.hasBackgrounds) {
-                          Get.snackbar(
-                            'Background Image Required',
-                            'Please upload at least one background image in the Images tab.',
-                            snackPosition: SnackPosition.BOTTOM,
-                          );
-                        } else {
-                          Get.snackbar(
-                            'Data Required',
-                            'Please import or enter recipient data to proceed to Design.',
-                            snackPosition: SnackPosition.BOTTOM,
-                          );
-                        }
-                      },
-                icon: const Icon(Icons.arrow_forward),
-                label: const Text('Next: Open Canvas Design'),
-              ),
-            ],
+                      if (!controller.hasBackgrounds) {
+                        Get.snackbar(
+                          'Background Image Required',
+                          'Please upload at least one background image in the Images tab.',
+                          snackPosition: SnackPosition.BOTTOM,
+                        );
+                      } else {
+                        Get.snackbar(
+                          'Data Required',
+                          'Please import or enter recipient data to proceed to Design.',
+                          snackPosition: SnackPosition.BOTTOM,
+                        );
+                      }
+                    },
+            icon: const Icon(Icons.arrow_forward),
+            label: const Text('Design images'),
           ),
         ],
       );
@@ -165,17 +212,19 @@ class _PreviewTable extends GetView<ProjectController> {
         return const SizedBox.shrink();
       }
       final sheet = book.sheets[controller.selectedSheetIndex.value];
-      final previewRows = sheet.rows.take(8).toList();
       final headerIdx = controller.headerRow.value;
-      final maxCols = previewRows.isEmpty
-          ? 0
-          : previewRows
-              .map((e) => e.length)
-              .reduce((a, b) => a > b ? a : b);
+      final headers = sheet.headersAt(headerIdx);
+      final previewRows = sheet.rows.skip(headerIdx + 1).take(8).toList();
+      final maxCols = headers.length;
+      if (maxCols == 0) {
+        return const Text('No header at this row. Choose another header row.');
+      }
 
       return Container(
         decoration: BoxDecoration(
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
           borderRadius: BorderRadius.circular(8),
         ),
         clipBehavior: Clip.antiAlias,
@@ -189,30 +238,25 @@ class _PreviewTable extends GetView<ProjectController> {
               for (var i = 0; i < maxCols; i++)
                 DataColumn(
                   label: Text(
-                    headerIdx < sheet.rows.length && i < sheet.rows[headerIdx].length
-                        ? (sheet.rows[headerIdx][i].isNotEmpty
-                            ? sheet.rows[headerIdx][i]
-                            : 'Col ${i + 1}')
-                        : 'Col ${i + 1}',
+                    headers[i],
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
             ],
             rows: [
               for (var rIdx = 0; rIdx < previewRows.length; rIdx++)
-                if (rIdx != headerIdx)
-                  DataRow(
-                    cells: [
-                      for (var cIdx = 0; cIdx < maxCols; cIdx++)
-                        DataCell(
-                          Text(
-                            cIdx < previewRows[rIdx].length
-                                ? previewRows[rIdx][cIdx]
-                                : '',
-                          ),
+                DataRow(
+                  cells: [
+                    for (var cIdx = 0; cIdx < maxCols; cIdx++)
+                      DataCell(
+                        Text(
+                          cIdx < previewRows[rIdx].length
+                              ? previewRows[rIdx][cIdx]
+                              : '',
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -235,7 +279,10 @@ class _HealthCard extends GetView<ProjectController> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Icon(
                   health.hasErrors
@@ -257,7 +304,6 @@ class _HealthCard extends GetView<ProjectController> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Spacer(),
                 if (controller.ignoredIssues.isNotEmpty)
                   TextButton.icon(
                     onPressed: () => controller.ignoredIssues.clear(),
@@ -276,8 +322,10 @@ class _HealthCard extends GetView<ProjectController> {
                   children: const [
                     Icon(Icons.check, color: Colors.green, size: 20),
                     SizedBox(width: 8),
-                    Text(
-                      'All good! No blank cells, duplicates, or missing columns found.',
+                    Expanded(
+                      child: Text(
+                        'No blank cells, duplicates or missing columns found.',
+                      ),
                     ),
                   ],
                 ),
@@ -491,7 +539,11 @@ class _DataTable extends GetView<ProjectController> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.table_chart_outlined, size: 48, color: Colors.grey),
+                  Icon(
+                    Icons.table_chart_outlined,
+                    size: 48,
+                    color: Colors.grey,
+                  ),
                   SizedBox(height: 12),
                   Text(
                     'No data imported yet',
@@ -514,17 +566,18 @@ class _DataTable extends GetView<ProjectController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
+                spacing: 16,
+                runSpacing: 8,
                 children: [
                   Text(
-                    'Recipient Data Table',
+                    'Image data',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const Spacer(),
                   Text(
-                    'Tap cells to edit values. Check "Skip" to exclude rows.',
+                    'Edit a cell and press Done to save. Skip excludes a row.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -562,10 +615,11 @@ class _DataTable extends GetView<ProjectController> {
                           DataCell(
                             Checkbox(
                               value: rows[rowIndex].skipped,
-                              onChanged: (value) => controller.toggleSkipRow(
-                                rowIndex,
-                                value ?? false,
-                              ),
+                              onChanged:
+                                  (value) => controller.toggleSkipRow(
+                                    rowIndex,
+                                    value ?? false,
+                                  ),
                             ),
                           ),
                           for (final header in headers)
@@ -576,7 +630,8 @@ class _DataTable extends GetView<ProjectController> {
                                   key: ValueKey(
                                     '${rowIndex}_${header}_${rows[rowIndex].values[header]}',
                                   ),
-                                  initialValue: rows[rowIndex].values[header] ?? '',
+                                  initialValue:
+                                      rows[rowIndex].values[header] ?? '',
                                   decoration: const InputDecoration(
                                     border: InputBorder.none,
                                     isDense: true,
@@ -585,17 +640,22 @@ class _DataTable extends GetView<ProjectController> {
                                       horizontal: 4,
                                     ),
                                   ),
-                                  onFieldSubmitted: (value) => controller.updateCell(
-                                    rowIndex,
-                                    header,
-                                    value,
-                                  ),
+                                  onFieldSubmitted:
+                                      (value) => controller.updateCell(
+                                        rowIndex,
+                                        header,
+                                        value,
+                                      ),
                                 ),
                               ),
                             ),
                           DataCell(
                             IconButton(
-                              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: Colors.red,
+                                size: 20,
+                              ),
                               tooltip: 'Delete Row',
                               onPressed: () => controller.deleteRow(rowIndex),
                             ),
@@ -610,5 +670,101 @@ class _DataTable extends GetView<ProjectController> {
         ),
       );
     });
+  }
+}
+
+Future<void> showAddDataRow(BuildContext context) {
+  final project = Get.find<ProjectController>();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder:
+        (_) => _AddDataRowForm(
+          headers: project.headers.isEmpty ? const ['Name'] : project.headers,
+        ),
+  );
+}
+
+class _AddDataRowForm extends StatefulWidget {
+  const _AddDataRowForm({required this.headers});
+  final List<String> headers;
+  @override
+  State<_AddDataRowForm> createState() => _AddDataRowFormState();
+}
+
+class _AddDataRowFormState extends State<_AddDataRowForm> {
+  late final fields = {
+    for (final header in widget.headers) header: TextEditingController(),
+  };
+  String? error;
+  @override
+  void dispose() {
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .75,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Add a data row',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              for (final entry in fields.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TextField(
+                    controller: entry.value,
+                    decoration: InputDecoration(labelText: entry.key),
+                    textInputAction: TextInputAction.next,
+                  ),
+                ),
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () {
+                  if (fields.values.every(
+                    (field) => field.text.trim().isEmpty,
+                  )) {
+                    setState(() => error = 'Enter at least one value.');
+                    return;
+                  }
+                  Get.find<ProjectController>().addDataRow({
+                    for (final entry in fields.entries)
+                      entry.key: entry.value.text,
+                  });
+                  Navigator.of(context).pop();
+                },
+                icon: const Icon(Icons.add, size: 32),
+                label: const Text('Add row'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

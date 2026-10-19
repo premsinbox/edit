@@ -15,12 +15,13 @@ class CertificatePainter extends CustomPainter {
   CertificatePainter({
     required this.project,
     required this.pageIndex,
-    required this.images,
+    required Map<String, ui.Image> images,
     this.selectedElementId,
     this.showControls = false,
     this.showGhost = false,
     this.snapGuide,
-  });
+    this.controlScale = 1,
+  }) : images = Map.unmodifiable(images);
 
   final CertificateProject project;
   final int pageIndex;
@@ -29,6 +30,7 @@ class CertificatePainter extends CustomPainter {
   final bool showControls;
   final bool showGhost;
   final SnapGuide? snapGuide;
+  final double controlScale;
 
   Size get pageSize => project.pageSize;
 
@@ -359,7 +361,8 @@ class CertificatePainter extends CustomPainter {
     if (row != null &&
         element.template.startsWith('{') &&
         element.template.endsWith('}')) {
-      final key = element.template.substring(1, element.template.length - 1).trim();
+      final key =
+          element.template.substring(1, element.template.length - 1).trim();
       final val = (row.values[key] ?? '').trim();
       if (val.isNotEmpty) {
         if (images.containsKey(val)) {
@@ -416,8 +419,14 @@ class CertificatePainter extends CustomPainter {
     }
 
     Rect destRect = rect;
-    final imgW = image.width.toDouble();
-    final imgH = image.height.toDouble();
+    final sourceRect = Rect.fromLTRB(
+      image.width * element.crop.left,
+      image.height * element.crop.top,
+      image.width * element.crop.right,
+      image.height * element.crop.bottom,
+    );
+    final imgW = sourceRect.width;
+    final imgH = sourceRect.height;
     if (imgW > 0 && imgH > 0) {
       if (element.boxFit == 'contain') {
         final scale = math.min(rect.width / imgW, rect.height / imgH);
@@ -446,16 +455,12 @@ class CertificatePainter extends CustomPainter {
       canvas.clipRect(rect);
     }
 
-    final paint = Paint()
-      ..filterQuality = FilterQuality.high
-      ..color = Colors.white.withValues(alpha: element.opacity);
+    final paint =
+        Paint()
+          ..filterQuality = FilterQuality.high
+          ..color = Colors.white.withValues(alpha: element.opacity);
 
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      destRect,
-      paint,
-    );
+    canvas.drawImageRect(image, sourceRect, destRect, paint);
     canvas.restore();
   }
 
@@ -475,7 +480,7 @@ class CertificatePainter extends CustomPainter {
     final paint =
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
+          ..strokeWidth = 2 * controlScale
           ..color = const Color(0xFF7C3AED);
     canvas.drawRect(rect, paint);
     final fill = Paint()..color = Colors.white;
@@ -490,13 +495,13 @@ class CertificatePainter extends CustomPainter {
       rect.bottomRight,
     ];
     for (final point in points) {
-      canvas.drawCircle(point, 8, fill);
-      canvas.drawCircle(point, 8, paint);
+      canvas.drawCircle(point, 7 * controlScale, fill);
+      canvas.drawCircle(point, 7 * controlScale, paint);
     }
-    final rotate = rect.topCenter - const Offset(0, 36);
+    final rotate = rect.topCenter - Offset(0, 36 * controlScale);
     canvas.drawLine(rect.topCenter, rotate, paint);
-    canvas.drawCircle(rotate, 7, fill);
-    canvas.drawCircle(rotate, 7, paint);
+    canvas.drawCircle(rotate, 8 * controlScale, fill);
+    canvas.drawCircle(rotate, 8 * controlScale, paint);
     canvas.restore();
   }
 
@@ -532,6 +537,8 @@ class CertificatePainter extends CustomPainter {
   );
 
   BackgroundImageModel? backgroundForPage(CertificateRow row, int index) {
+    final override = project.pageBackgroundOverrides[index];
+    if (override != null) return override;
     final selected =
         project.backgrounds.where((item) => item.selected).toList();
     if (selected.isEmpty) {
@@ -602,7 +609,8 @@ class CertificatePainter extends CustomPainter {
         oldDelegate.selectedElementId != selectedElementId ||
         oldDelegate.images != images ||
         oldDelegate.showControls != showControls ||
-        oldDelegate.snapGuide != snapGuide;
+        oldDelegate.snapGuide != snapGuide ||
+        oldDelegate.controlScale != controlScale;
   }
 }
 

@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'crop_data.dart';
+
 enum CertificateElementType { text, image, qr, signature }
 
 enum TextCaseMode { none, upper, lower, title }
@@ -38,6 +40,7 @@ class CertificateElement {
     this.flipX = false,
     this.flipY = false,
     this.boxFit = 'contain',
+    this.crop = const CropData(),
   });
 
   final String id;
@@ -72,6 +75,7 @@ class CertificateElement {
   final bool flipX;
   final bool flipY;
   final String boxFit;
+  final CropData crop;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -111,6 +115,7 @@ class CertificateElement {
     'flipX': flipX,
     'flipY': flipY,
     'boxFit': boxFit,
+    'crop': crop.toJson(),
   };
 
   factory CertificateElement.fromJson(Map<String, dynamic> json) {
@@ -170,6 +175,9 @@ class CertificateElement {
       flipX: json['flipX'] as bool? ?? false,
       flipY: json['flipY'] as bool? ?? false,
       boxFit: json['boxFit'] as String? ?? 'contain',
+      crop: CropData.fromJson(
+        (json['crop'] as Map?)?.cast<String, dynamic>() ?? {},
+      ),
     );
   }
 
@@ -205,6 +213,7 @@ class CertificateElement {
     bool? flipX,
     bool? flipY,
     String? boxFit,
+    CropData? crop,
   }) {
     return CertificateElement(
       id: id ?? this.id,
@@ -239,6 +248,7 @@ class CertificateElement {
       flipX: flipX ?? this.flipX,
       flipY: flipY ?? this.flipY,
       boxFit: boxFit ?? this.boxFit,
+      crop: crop ?? this.crop,
     );
   }
 }

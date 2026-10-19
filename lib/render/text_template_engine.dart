@@ -13,6 +13,19 @@ class TextTemplateEngine {
     final missing = <String>[];
     final resolved = template.replaceAllMapped(RegExp(r'\{([^}]+)\}'), (match) {
       final token = match.group(1) ?? '';
+      // Imported headers take priority over built-in date/sequence variables.
+      final columnParts = token.split('|');
+      final columnName = columnParts.first.trim();
+      if (row.containsKey(columnName)) {
+        final value = row[columnName] ?? '';
+        if (value.isEmpty) missing.add(columnName);
+        return _applyModifier(
+          value,
+          columnParts.length > 1
+              ? columnParts.sublist(1).join('|').trim()
+              : null,
+        );
+      }
       if (token == '#') {
         return (index + 1).toString();
       }

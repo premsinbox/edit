@@ -42,6 +42,16 @@ class AppTheme {
       borderSide: BorderSide(color: base.colorScheme.outlineVariant),
     );
     return base.copyWith(
+      iconTheme: base.iconTheme.copyWith(size: 32),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
+      ),
+      filledButtonTheme: const FilledButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
+      ),
+      outlinedButtonTheme: const OutlinedButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
+      ),
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,

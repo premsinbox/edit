@@ -35,3 +35,12 @@ class BulkCertificateEditorApp extends StatelessWidget {
     );
   }
 }
+
+
+// use huge icons
+// 2. busg are in main dashboard there is moving ot next line its not
+// 3. after project ontap user add image when left side adjust means crop in left vertically and cornor means expand or reduce that vertical n hoizontal line
+// 4. bottom navbar cant able to navigate to those pages
+// 5. in data user can add excel and csv with preview after added user can also add one row
+// design all must be in in center user can total zoom and handlesmoothly all edit handle only in bottom side only user with horizontal scrolll category ontap means show subactegory for that category like canva mobile app
+// so handle this all and it export solve all those correction

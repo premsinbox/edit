@@ -94,6 +94,7 @@ class DashboardController extends GetxController {
       rows: copy.rows,
       masterElements: copy.masterElements,
       pageOverrides: copy.pageOverrides,
+      pageBackgroundOverrides: copy.pageBackgroundOverrides,
       pageSize: copy.pageSize,
       pairingMode: copy.pairingMode,
       pairingColumn: copy.pairingColumn,

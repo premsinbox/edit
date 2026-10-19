@@ -6,9 +6,15 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/fonts/font_manager.dart';
 import '../../../data/models/certificate_element.dart';
 import '../../editor/signature_screen.dart';
+import '../../../data/models/background_image_model.dart';
+import 'image_crop_editor.dart';
+import 'page_scope_bar.dart';
 
 enum _SubPanel {
   none,
+  crop,
+  variables,
+  zoom,
   edit,
   font,
   textStyles,
@@ -28,8 +34,12 @@ enum _SubPanel {
   pageSwitcher,
 }
 
+enum _ToolCategory { add, text, image, arrange, pages, view }
+
 class CanvaBottomToolbar extends StatefulWidget {
-  const CanvaBottomToolbar({super.key});
+  const CanvaBottomToolbar({super.key, this.availableHeight = 600});
+
+  final double availableHeight;
 
   @override
   State<CanvaBottomToolbar> createState() => _CanvaBottomToolbarState();
@@ -38,6 +48,14 @@ class CanvaBottomToolbar extends StatefulWidget {
 class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
   _SubPanel _activeSubPanel = _SubPanel.none;
   String? _lastSelectedId;
+  _ToolCategory _category = _ToolCategory.add;
+  final _textController = TextEditingController();
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
 
   ProjectController get controller => Get.find<ProjectController>();
 
@@ -57,203 +75,249 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
   Widget build(BuildContext context) {
     return Obx(() {
       final element = controller.selectedElement;
-
-      // Auto close or reset sub-panel when selection changes
       if (controller.selectedElementId.value != _lastSelectedId) {
         _lastSelectedId = controller.selectedElementId.value;
         _activeSubPanel = _SubPanel.none;
+        if (element != null) {
+          _category =
+              element.type == CertificateElementType.text
+                  ? _ToolCategory.text
+                  : _ToolCategory.image;
+        }
       }
-
-      return Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .12),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 1. Docked Sub-Panel (Slides up when a tool is tapped)
-              if (_activeSubPanel != _SubPanel.none)
-                _buildSubPanel(element),
-
-              // 2. Main Horizontal Scrollable Bottom Toolbar
-              Container(
-                height: 64,
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .5),
+      if (element != null && _textController.text != element.template) {
+        _textController.value = TextEditingValue(
+          text: element.template,
+          selection: TextSelection.collapsed(offset: element.template.length),
+        );
+      }
+      final compact = widget.availableHeight < 440;
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+      return Material(
+        elevation: 12,
+        color: Theme.of(context).colorScheme.surface,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_activeSubPanel != _SubPanel.none) _buildSubPanel(element),
+            if (!keyboard)
+              SizedBox(
+                height: compact ? 68 : 80,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(children: [
+                    _ToolbarItem(
+                      icon: controller.scope.value == EditScope.allPages ? Icons.public : Icons.looks_one_outlined,
+                      label: controller.scope.value == EditScope.allPages ? 'All pages' : 'Page ${controller.selectedPage.value + 1} only',
+                      selected: _activeSubPanel == _SubPanel.pageSwitcher,
+                      onTap: () => _toggleSubPanel(_SubPanel.pageSwitcher),
                     ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    // Horizontally scrolling tools list
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        child: element == null
-                            ? _buildInitialDataToolbar()
-                            : _buildElementToolbar(element),
-                      ),
-                    ),
-
-                    // Far-Right Checkmark Button (✓) to confirm & deselect
-                    if (element != null || _activeSubPanel != _SubPanel.none)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: InkWell(
-                          onTap: () {
-                            _closeSubPanel();
-                            controller.selectElement(null);
-                          },
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Theme.of(context).colorScheme.primaryContainer,
-                              border: Border.all(
-                                color: Theme.of(context).colorScheme.primary,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.check,
-                              color: Theme.of(context).colorScheme.onPrimaryContainer,
-                              size: 24,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                    _categoryTools(element),
+                  ]),
                 ),
               ),
-            ],
-          ),
+            if (!keyboard && (!compact || _activeSubPanel == _SubPanel.none))
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: Theme.of(context).dividerColor),
+                  ),
+                ),
+                height: compact ? 80 : 88,
+                child: SingleChildScrollView(
+                  key: const ValueKey('tool-categories'),
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Row(
+                    children: [
+                      for (final item in const [
+                        (_ToolCategory.add, Icons.add_circle_outline, 'Add'),
+                        (_ToolCategory.text, Icons.text_fields, 'Text'),
+                        (_ToolCategory.image, Icons.image_outlined, 'Image'),
+                        (
+                          _ToolCategory.arrange,
+                          Icons.layers_outlined,
+                          'Arrange',
+                        ),
+                        (
+                          _ToolCategory.pages,
+                          Icons.auto_stories_outlined,
+                          'Pages',
+                        ),
+                        (_ToolCategory.view, Icons.zoom_in, 'View'),
+                      ])
+                        _ToolbarItem(
+                          icon: item.$2,
+                          label: item.$3,
+                          large: true,
+                          selected: _category == item.$1,
+                          onTap:
+                              () => setState(() {
+                                FocusScope.of(context).unfocus();
+                                _category = item.$1;
+                                _activeSubPanel = _SubPanel.none;
+                              }),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       );
     });
   }
 
-  // --------------------------------------------------------------------------
-  // INITIAL STATE (No element selected): Show Extracted Data Column Chips & Quick Adders
-  // --------------------------------------------------------------------------
-  Widget _buildInitialDataToolbar() {
-    final headers = controller.headers;
-    return Row(
-      children: [
-        // Extracted data chips
-        if (headers.isNotEmpty) ...[
-          const Icon(Icons.dataset_outlined, size: 18, color: Colors.grey),
-          const SizedBox(width: 6),
-          for (final header in headers)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ActionChip(
-                avatar: const Icon(Icons.add, size: 16),
-                label: Text(
-                  '{$header}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onPressed: () {
-                  controller.addText('{$header}');
-                  Get.snackbar(
-                    'Field Added',
-                    'Placed {$header} on certificate',
-                    snackPosition: SnackPosition.BOTTOM,
-                    duration: const Duration(seconds: 1),
-                  );
-                },
-              ),
+  Widget _categoryTools(CertificateElement? element) {
+    switch (_category) {
+      case _ToolCategory.add:
+        return Row(
+          children: [
+            _ToolbarItem(
+              icon: Icons.title,
+              label: 'Add text',
+              onTap: () => controller.addText(),
             ),
-          const VerticalDivider(width: 16, indent: 10, endIndent: 10),
-        ],
-
-        // Quick add element tools
-        _ToolbarItem(
-          icon: Icons.title,
-          label: 'Text',
-          onTap: () => controller.addText(),
-        ),
-        _ToolbarItem(
-          icon: Icons.image_outlined,
-          label: 'Image',
-          onTap: controller.addImageElement,
-        ),
-        _ToolbarItem(
-          icon: Icons.draw_outlined,
-          label: 'Signature',
-          onTap: () => Get.to(() => const SignatureScreen()),
-        ),
-        _ToolbarItem(
-          icon: Icons.qr_code_2,
-          label: 'QR Code',
-          onTap: controller.addQr,
-        ),
-        const VerticalDivider(width: 16, indent: 10, endIndent: 10),
-
-        // Scope toggle
-        _ToolbarItem(
-          icon: controller.scope.value == EditScope.allPages
-              ? Icons.public
-              : Icons.looks_one,
-          label: controller.scope.value == EditScope.allPages ? 'All Pages' : 'This Page',
-          selected: controller.scope.value == EditScope.thisPageOnly,
-          onTap: () {
-            controller.scope.value =
-                controller.scope.value == EditScope.allPages
-                    ? EditScope.thisPageOnly
-                    : EditScope.allPages;
-          },
-        ),
-
-        // Page selector button
-        _ToolbarItem(
-          icon: Icons.pages_outlined,
-          label: 'Page ${controller.selectedPage.value + 1}/${controller.activeRows.length}',
-          selected: _activeSubPanel == _SubPanel.pageSwitcher,
-          onTap: () => _toggleSubPanel(_SubPanel.pageSwitcher),
-        ),
-
-        // Zoom fit
-        _ToolbarItem(
-          icon: Icons.fit_screen,
-          label: 'Fit Screen',
-          onTap: () => controller.zoom.value = 0.72,
-        ),
-      ],
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // ELEMENT TOOLBAR (When an element is selected)
-  // --------------------------------------------------------------------------
-  Widget _buildElementToolbar(CertificateElement element) {
-    if (element.type == CertificateElementType.text) {
-      return _buildTextToolbar(element);
-    } else if (element.type == CertificateElementType.image) {
-      return _buildImageToolbar(element);
-    } else if (element.type == CertificateElementType.qr) {
-      return _buildQrToolbar(element);
-    } else {
-      return _buildSignatureToolbar(element);
+            _ToolbarItem(
+              icon: Icons.add_photo_alternate_outlined,
+              label: 'Add image',
+              onTap: controller.addImageElement,
+            ),
+            _ToolbarItem(
+              icon: Icons.data_object,
+              label: 'Variables',
+              onTap: () => _toggleSubPanel(_SubPanel.variables),
+            ),
+            _ToolbarItem(
+              icon: Icons.draw_outlined,
+              label: 'Signature',
+              onTap: () => Get.to(() => const SignatureScreen()),
+            ),
+            _ToolbarItem(
+              icon: Icons.qr_code_2,
+              label: 'QR code',
+              onTap: controller.addQr,
+            ),
+          ],
+        );
+      case _ToolCategory.text:
+        return element != null &&
+                (element.type == CertificateElementType.text ||
+                    element.type == CertificateElementType.qr)
+            ? (element.type == CertificateElementType.text
+                ? _buildTextToolbar(element)
+                : _buildQrToolbar(element))
+            : Row(
+              children: [
+                _ToolbarItem(
+                  icon: Icons.title,
+                  label: 'Add text',
+                  onTap: () => controller.addText(),
+                ),
+                _ToolbarItem(
+                  icon: Icons.data_object,
+                  label: 'Variables',
+                  onTap: () => _toggleSubPanel(_SubPanel.variables),
+                ),
+              ],
+            );
+      case _ToolCategory.image:
+        return element != null && element.type == CertificateElementType.image
+            ? _buildImageToolbar(element)
+            : element != null &&
+                element.type == CertificateElementType.signature
+            ? _buildSignatureToolbar(element)
+            : Row(
+              children: [
+                _ToolbarItem(
+                  icon: Icons.add_photo_alternate_outlined,
+                  label: 'Add image',
+                  onTap: controller.addImageElement,
+                ),
+              ],
+            );
+      case _ToolCategory.arrange:
+        return Row(
+          children: [
+            for (final item in const [
+              (_SubPanel.position, Icons.align_horizontal_center, 'Position'),
+              (_SubPanel.nudge, Icons.open_with, 'Nudge'),
+              (_SubPanel.layers, Icons.layers_outlined, 'Layers'),
+              (_SubPanel.more, Icons.more_horiz, 'Options'),
+            ])
+              _ToolbarItem(
+                icon: item.$2,
+                label: item.$3,
+                selected: _activeSubPanel == item.$1,
+                onTap: () => _toggleSubPanel(item.$1),
+              ),
+          ],
+        );
+      case _ToolCategory.pages:
+        return Row(
+          children: [
+            _ToolbarItem(
+              icon: Icons.auto_stories_outlined,
+              label:
+                  'Page ${controller.selectedPage.value + 1} / ${controller.activeRows.length}',
+              onTap: () => _toggleSubPanel(_SubPanel.pageSwitcher),
+            ),
+            _ToolbarItem(
+              icon:
+                  controller.scope.value == EditScope.allPages
+                      ? Icons.public
+                      : Icons.looks_one_outlined,
+              label:
+                  controller.scope.value == EditScope.allPages
+                      ? 'All pages'
+                      : 'This page',
+              onTap:
+                  () =>
+                      controller.scope.value =
+                          controller.scope.value == EditScope.allPages
+                              ? EditScope.thisPageOnly
+                              : EditScope.allPages,
+            ),
+            if (element != null)
+              _ToolbarItem(
+                icon: Icons.copy_all_outlined,
+                label: 'Apply to all',
+                onTap: controller.promoteSelectedToMaster,
+              ),
+          ],
+        );
+      case _ToolCategory.view:
+        return Row(
+          children: [
+            _ToolbarItem(
+              icon: Icons.zoom_in,
+              label: '${(controller.zoom.value * 100).round()}%',
+              onTap: () => _toggleSubPanel(_SubPanel.zoom),
+            ),
+            _ToolbarItem(
+              icon: Icons.fit_screen,
+              label: 'Fit canvas',
+              onTap: controller.fitCanvas,
+            ),
+            _ToolbarItem(
+              icon: Icons.deselect,
+              label: 'Deselect',
+              onTap: () => controller.selectElement(null),
+            ),
+          ],
+        );
     }
   }
 
   Widget _buildTextToolbar(CertificateElement element) {
     return Row(
       children: [
+        _ToolbarItem(
+          icon: Icons.copy_all_outlined,
+          label: 'Apply to all',
+          onTap: controller.promoteSelectedToMaster,
+        ),
         _ToolbarItem(
           icon: Icons.keyboard_outlined,
           label: 'Edit',
@@ -340,6 +404,17 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
     return Row(
       children: [
         _ToolbarItem(
+          icon: Icons.crop,
+          label: 'Crop',
+          selected: _activeSubPanel == _SubPanel.crop,
+          onTap: () => _toggleSubPanel(_SubPanel.crop),
+        ),
+        _ToolbarItem(
+          icon: Icons.copy_all_outlined,
+          label: 'Apply to all',
+          onTap: controller.promoteSelectedToMaster,
+        ),
+        _ToolbarItem(
           icon: Icons.swap_horiz,
           label: 'Replace',
           onTap: controller.replaceSelectedImage,
@@ -355,12 +430,6 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
           label: 'Fit',
           selected: _activeSubPanel == _SubPanel.fit,
           onTap: () => _toggleSubPanel(_SubPanel.fit),
-        ),
-        _ToolbarItem(
-          icon: Icons.color_lens_outlined,
-          label: 'Effects',
-          selected: _activeSubPanel == _SubPanel.imageEffects,
-          onTap: () => _toggleSubPanel(_SubPanel.imageEffects),
         ),
         _ToolbarItem(
           icon: Icons.opacity,
@@ -478,13 +547,17 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
   // --------------------------------------------------------------------------
   Widget _buildSubPanel(CertificateElement? element) {
     return Container(
-      constraints: const BoxConstraints(maxHeight: 220),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      constraints: BoxConstraints(
+        maxHeight: (widget.availableHeight * .42).clamp(100.0, 260.0),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         border: Border(
           top: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .6),
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: .6),
           ),
         ),
       ),
@@ -494,15 +567,19 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
           // Sub-panel header
           Row(
             children: [
-              Text(
-                _titleForSubPanel(_activeSubPanel),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              Expanded(
+                child: Text(
+                  _titleForSubPanel(_activeSubPanel),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
               ),
-              const Spacer(),
               IconButton(
-                iconSize: 18,
+                iconSize: 28,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: const Icon(Icons.close),
                 onPressed: _closeSubPanel,
               ),
@@ -512,9 +589,7 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
 
           // Sub-panel content
           Flexible(
-            child: SingleChildScrollView(
-              child: _buildSubPanelContent(element),
-            ),
+            child: SingleChildScrollView(child: _buildSubPanelContent(element)),
           ),
         ],
       ),
@@ -524,6 +599,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
   String _titleForSubPanel(_SubPanel panel) {
     return switch (panel) {
       _SubPanel.none => '',
+      _SubPanel.crop => 'Crop image • sides or corners',
+      _SubPanel.variables => 'Place a spreadsheet column',
+      _SubPanel.zoom => 'Canvas zoom',
       _SubPanel.edit => 'Edit Text Template',
       _SubPanel.font => 'Font Family',
       _SubPanel.textStyles => 'Text Style Presets',
@@ -546,14 +624,90 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
 
   Widget _buildSubPanelContent(CertificateElement? element) {
     switch (_activeSubPanel) {
+      case _SubPanel.crop:
+        if (element == null) return const SizedBox.shrink();
+        return Column(
+          children: [
+            ImageCropEditor(
+              height: 150,
+              background: BackgroundImageModel(
+                id: element.id,
+                name: element.template,
+                path: element.assetPath,
+                crop: element.crop,
+                flipX: element.flipX,
+                flipY: element.flipY,
+              ),
+              image:
+                  element.assetPath == null
+                      ? null
+                      : controller.images[element.assetPath!],
+              onGestureStart: controller.beginCanvasGesture,
+              onGestureEnd: controller.endCanvasGesture,
+              onChanged:
+                  (crop) => controller.updateSelected(
+                    (item) =>
+                        item.copyWith(crop: crop.copyWith(aspectLabel: 'Free')),
+                  ),
+            ),
+            TextButton.icon(
+              onPressed: controller.applySelectedCropToAll,
+              icon: const Icon(Icons.copy_all),
+              label: const Text('Apply crop to all pages'),
+            ),
+          ],
+        );
+      case _SubPanel.variables:
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final header in controller.headers)
+              ActionChip(
+                avatar: const Icon(Icons.add, size: 24),
+                label: Text(header),
+                onPressed: () => controller.addText('{$header}'),
+              ),
+          ],
+        );
+      case _SubPanel.zoom:
+        return Row(
+          children: [
+            IconButton(
+              tooltip: 'Zoom out',
+              icon: const Icon(Icons.remove),
+              onPressed:
+                  () => controller.setCanvasZoom(controller.zoom.value / 1.25),
+            ),
+            Expanded(
+              child: Slider(
+                value: controller.zoom.value.clamp(.25, 6),
+                min: .25,
+                max: 6,
+                onChanged: controller.setCanvasZoom,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Zoom in',
+              icon: const Icon(Icons.add),
+              onPressed:
+                  () => controller.setCanvasZoom(controller.zoom.value * 1.25),
+            ),
+            TextButton(
+              onPressed: controller.fitCanvas,
+              child: const Text('Fit'),
+            ),
+          ],
+        );
+
       case _SubPanel.edit:
         if (element == null) return const SizedBox.shrink();
-        final textCtrl = TextEditingController(text: element.template);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
-              controller: textCtrl,
+              controller: _textController,
               maxLines: 2,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
@@ -561,7 +715,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                 hintText: 'Enter text or dynamic tokens...',
               ),
               onChanged: (val) {
-                controller.updateSelected((item) => item.copyWith(template: val));
+                controller.updateSelected(
+                  (item) => item.copyWith(template: val),
+                );
               },
             ),
             const SizedBox(height: 8),
@@ -580,8 +736,26 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                     label: Text(token, style: const TextStyle(fontSize: 11)),
                     visualDensity: VisualDensity.compact,
                     onPressed: () {
-                      final updated = '${element.template}$token';
-                      controller.updateSelected((item) => item.copyWith(template: updated));
+                      final selection = _textController.selection;
+                      final start =
+                          selection.isValid
+                              ? selection.start
+                              : _textController.text.length;
+                      final end = selection.isValid ? selection.end : start;
+                      final updated = _textController.text.replaceRange(
+                        start,
+                        end,
+                        token,
+                      );
+                      _textController.value = TextEditingValue(
+                        text: updated,
+                        selection: TextSelection.collapsed(
+                          offset: start + token.length,
+                        ),
+                      );
+                      controller.updateSelected(
+                        (item) => item.copyWith(template: updated),
+                      );
                     },
                   ),
               ],
@@ -602,7 +776,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                     label: Text(font),
                     selected: element.fontFamily == font,
                     onSelected: (_) {
-                      controller.updateSelected((item) => item.copyWith(fontFamily: font));
+                      controller.updateSelected(
+                        (item) => item.copyWith(fontFamily: font),
+                      );
                     },
                   ),
               ],
@@ -625,30 +801,34 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
             ActionChip(
               avatar: const Icon(Icons.format_size, size: 16),
               label: const Text('Heading (64px, Bold)'),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: 64, bold: true),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(fontSize: 64, bold: true),
+                  ),
             ),
             ActionChip(
               avatar: const Icon(Icons.text_fields, size: 16),
               label: const Text('Subheading (42px)'),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: 42, bold: false),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(fontSize: 42, bold: false),
+                  ),
             ),
             ActionChip(
               avatar: const Icon(Icons.short_text, size: 16),
               label: const Text('Body Text (28px)'),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: 28, bold: false),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(fontSize: 28, bold: false),
+                  ),
             ),
             ActionChip(
               avatar: const Icon(Icons.notes, size: 16),
               label: const Text('Caption (18px)'),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: 18, bold: false),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(fontSize: 18, bold: false),
+                  ),
             ),
           ],
         );
@@ -659,9 +839,12 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
           children: [
             IconButton(
               icon: const Icon(Icons.remove),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: (item.fontSize - 2).clamp(8, 140)),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(
+                      fontSize: (item.fontSize - 2).clamp(8, 140),
+                    ),
+                  ),
             ),
             Expanded(
               child: Slider(
@@ -671,7 +854,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                 divisions: 132,
                 label: element.fontSize.round().toString(),
                 onChanged: (val) {
-                  controller.updateSelected((item) => item.copyWith(fontSize: val));
+                  controller.updateSelected(
+                    (item) => item.copyWith(fontSize: val),
+                  );
                 },
               ),
             ),
@@ -684,9 +869,12 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
             ),
             IconButton(
               icon: const Icon(Icons.add),
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(fontSize: (item.fontSize + 2).clamp(8, 140)),
-              ),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(
+                      fontSize: (item.fontSize + 2).clamp(8, 140),
+                    ),
+                  ),
             ),
           ],
         );
@@ -708,9 +896,14 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                 child: CircleAvatar(
                   radius: 18,
                   backgroundColor: Color(colorVal),
-                  child: element.color.toARGB32() == colorVal
-                      ? const Icon(Icons.check, size: 18, color: Colors.white)
-                      : null,
+                  child:
+                      element.color.toARGB32() == colorVal
+                          ? const Icon(
+                            Icons.check,
+                            size: 18,
+                            color: Colors.white,
+                          )
+                          : null,
                 ),
               ),
           ],
@@ -724,32 +917,48 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
               spacing: 8,
               children: [
                 FilterChip(
-                  label: const Text('B', style: TextStyle(fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'B',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   selected: element.bold,
-                  onSelected: (_) => controller.updateSelected(
-                    (item) => item.copyWith(bold: !item.bold),
-                  ),
+                  onSelected:
+                      (_) => controller.updateSelected(
+                        (item) => item.copyWith(bold: !item.bold),
+                      ),
                 ),
                 FilterChip(
-                  label: const Text('I', style: TextStyle(fontStyle: FontStyle.italic)),
+                  label: const Text(
+                    'I',
+                    style: TextStyle(fontStyle: FontStyle.italic),
+                  ),
                   selected: element.italic,
-                  onSelected: (_) => controller.updateSelected(
-                    (item) => item.copyWith(italic: !item.italic),
-                  ),
+                  onSelected:
+                      (_) => controller.updateSelected(
+                        (item) => item.copyWith(italic: !item.italic),
+                      ),
                 ),
                 FilterChip(
-                  label: const Text('U', style: TextStyle(decoration: TextDecoration.underline)),
+                  label: const Text(
+                    'U',
+                    style: TextStyle(decoration: TextDecoration.underline),
+                  ),
                   selected: element.underline,
-                  onSelected: (_) => controller.updateSelected(
-                    (item) => item.copyWith(underline: !item.underline),
-                  ),
+                  onSelected:
+                      (_) => controller.updateSelected(
+                        (item) => item.copyWith(underline: !item.underline),
+                      ),
                 ),
                 FilterChip(
-                  label: const Text('S', style: TextStyle(decoration: TextDecoration.lineThrough)),
-                  selected: element.strike,
-                  onSelected: (_) => controller.updateSelected(
-                    (item) => item.copyWith(strike: !item.strike),
+                  label: const Text(
+                    'S',
+                    style: TextStyle(decoration: TextDecoration.lineThrough),
                   ),
+                  selected: element.strike,
+                  onSelected:
+                      (_) => controller.updateSelected(
+                        (item) => item.copyWith(strike: !item.strike),
+                      ),
                 ),
               ],
             ),
@@ -757,14 +966,28 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
             SegmentedButton<TextAlign>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: TextAlign.left, icon: Icon(Icons.format_align_left)),
-                ButtonSegment(value: TextAlign.center, icon: Icon(Icons.format_align_center)),
-                ButtonSegment(value: TextAlign.right, icon: Icon(Icons.format_align_right)),
-                ButtonSegment(value: TextAlign.justify, icon: Icon(Icons.format_align_justify)),
+                ButtonSegment(
+                  value: TextAlign.left,
+                  icon: Icon(Icons.format_align_left),
+                ),
+                ButtonSegment(
+                  value: TextAlign.center,
+                  icon: Icon(Icons.format_align_center),
+                ),
+                ButtonSegment(
+                  value: TextAlign.right,
+                  icon: Icon(Icons.format_align_right),
+                ),
+                ButtonSegment(
+                  value: TextAlign.justify,
+                  icon: Icon(Icons.format_align_justify),
+                ),
               ],
               selected: {element.horizontalAlign},
               onSelectionChanged: (val) {
-                controller.updateSelected((item) => item.copyWith(horizontalAlign: val.first));
+                controller.updateSelected(
+                  (item) => item.copyWith(horizontalAlign: val.first),
+                );
               },
             ),
           ],
@@ -783,7 +1006,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                     min: -2,
                     max: 12,
                     onChanged: (val) {
-                      controller.updateSelected((item) => item.copyWith(letterSpacing: val));
+                      controller.updateSelected(
+                        (item) => item.copyWith(letterSpacing: val),
+                      );
                     },
                   ),
                 ),
@@ -799,7 +1024,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                     min: 0.8,
                     max: 2.5,
                     onChanged: (val) {
-                      controller.updateSelected((item) => item.copyWith(lineHeight: val));
+                      controller.updateSelected(
+                        (item) => item.copyWith(lineHeight: val),
+                      );
                     },
                   ),
                 ),
@@ -823,7 +1050,8 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                   controller.updateSelected(
                     (item) => item.copyWith(
                       shadowBlur: val,
-                      shadowColor: val > 0 ? Colors.black45 : Colors.transparent,
+                      shadowColor:
+                          val > 0 ? Colors.black45 : Colors.transparent,
                     ),
                   );
                 },
@@ -844,7 +1072,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
                 min: 0.05,
                 max: 1.0,
                 onChanged: (val) {
-                  controller.updateSelected((item) => item.copyWith(opacity: val));
+                  controller.updateSelected(
+                    (item) => item.copyWith(opacity: val),
+                  );
                 },
               ),
             ),
@@ -854,25 +1084,28 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
 
       case _SubPanel.flip:
         if (element == null) return const SizedBox.shrink();
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
             FilterChip(
               avatar: const Icon(Icons.flip, size: 16),
               label: const Text('Flip Horizontal'),
               selected: element.flipX,
-              onSelected: (_) => controller.updateSelected(
-                (item) => item.copyWith(flipX: !item.flipX),
-              ),
+              onSelected:
+                  (_) => controller.updateSelected(
+                    (item) => item.copyWith(flipX: !item.flipX),
+                  ),
             ),
             const SizedBox(width: 12),
             FilterChip(
               avatar: const Icon(Icons.flip_camera_android, size: 16),
               label: const Text('Flip Vertical'),
               selected: element.flipY,
-              onSelected: (_) => controller.updateSelected(
-                (item) => item.copyWith(flipY: !item.flipY),
-              ),
+              onSelected:
+                  (_) => controller.updateSelected(
+                    (item) => item.copyWith(flipY: !item.flipY),
+                  ),
             ),
           ],
         );
@@ -888,7 +1121,9 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
           ],
           selected: {element.boxFit},
           onSelectionChanged: (val) {
-            controller.updateSelected((item) => item.copyWith(boxFit: val.first));
+            controller.updateSelected(
+              (item) => item.copyWith(boxFit: val.first),
+            );
           },
         );
 
@@ -995,10 +1230,14 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
               label: const Text('Duplicate'),
             ),
             OutlinedButton.icon(
-              onPressed: () => controller.updateSelected(
-                (item) => item.copyWith(locked: !item.locked),
+              onPressed:
+                  () => controller.updateSelected(
+                    (item) => item.copyWith(locked: !item.locked),
+                  ),
+              icon: Icon(
+                element.locked ? Icons.lock : Icons.lock_open,
+                size: 16,
               ),
-              icon: Icon(element.locked ? Icons.lock : Icons.lock_open, size: 16),
               label: Text(element.locked ? 'Unlock' : 'Lock'),
             ),
             OutlinedButton.icon(
@@ -1008,7 +1247,11 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
             ),
             OutlinedButton.icon(
               onPressed: controller.deleteSelected,
-              icon: const Icon(Icons.delete_outline, color: Colors.red, size: 16),
+              icon: const Icon(
+                Icons.delete_outline,
+                color: Colors.red,
+                size: 16,
+              ),
               label: const Text('Delete', style: TextStyle(color: Colors.red)),
             ),
           ],
@@ -1016,24 +1259,30 @@ class _CanvaBottomToolbarState extends State<CanvaBottomToolbar> {
 
       case _SubPanel.pageSwitcher:
         final count = controller.activeRows.length;
-        return SizedBox(
-          height: 100,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: count,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, idx) {
-              final selected = controller.selectedPage.value == idx;
-              return ChoiceChip(
-                selected: selected,
-                label: Text('Page ${idx + 1}'),
-                onSelected: (_) {
-                  controller.selectPage(idx);
-                  _closeSubPanel();
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const PageScopeBar(showNavigation: false),
+            SizedBox(
+              height: 60,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: count,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final selected = controller.selectedPage.value == idx;
+                  return ChoiceChip(
+                    selected: selected,
+                    label: Text('Page ${idx + 1}'),
+                    onSelected: (_) {
+                      controller.selectPage(idx);
+                      _closeSubPanel();
+                    },
+                  );
                 },
-              );
-            },
-          ),
+              ),
+            ),
+          ],
         );
 
       case _SubPanel.none:
@@ -1048,17 +1297,20 @@ class _ToolbarItem extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.selected = false,
+    this.large = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final bool selected;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = selected ? theme.colorScheme.primary : theme.colorScheme.onSurface;
+    final color =
+        selected ? theme.colorScheme.primary : theme.colorScheme.onSurface;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1066,21 +1318,26 @@ class _ToolbarItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          constraints: BoxConstraints(minWidth: large ? 84 : 80, minHeight: 64),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
           decoration: BoxDecoration(
-            color: selected ? theme.colorScheme.primaryContainer.withValues(alpha: .5) : Colors.transparent,
+            color:
+                selected
+                    ? theme.colorScheme.primaryContainer.withValues(alpha: .5)
+                    : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 20, color: color),
+              Icon(icon, size: large ? 40 : 32, color: color),
               const SizedBox(height: 3),
               Text(
                 label,
+                maxLines: 1,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: color,
                 ),

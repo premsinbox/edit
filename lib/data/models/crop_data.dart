@@ -4,7 +4,7 @@ class CropData {
     this.top = 0,
     this.right = 1,
     this.bottom = 1,
-    this.aspectLabel = 'Original',
+    this.aspectLabel = 'Free',
   });
 
   final double left;
@@ -26,7 +26,7 @@ class CropData {
     top: (json['top'] as num?)?.toDouble() ?? 0,
     right: (json['right'] as num?)?.toDouble() ?? 1,
     bottom: (json['bottom'] as num?)?.toDouble() ?? 1,
-    aspectLabel: json['aspectLabel'] as String? ?? 'Original',
+    aspectLabel: json['aspectLabel'] as String? ?? 'Free',
   );
 
   CropData copyWith({

@@ -11,91 +11,53 @@ class DesignStep extends GetView<ProjectController> {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      if (controller.activeRows.isEmpty && controller.value.rows.isNotEmpty) {
-        return const Center(
-          child: Text('All rows are skipped. Unskip a row in the Data step.'),
-        );
-      }
-      return Column(
-        children: const [
-          _ScopeBanner(),
-          Expanded(child: CertificateCanvas()),
-          CanvaBottomToolbar(),
-        ],
-      );
-    });
-  }
-}
-
-class _ScopeBanner extends GetView<ProjectController> {
-  const _ScopeBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Obx(() {
-      final all = controller.scope.value == EditScope.allPages;
-      final pageIndex = controller.selectedPage.value;
-      final totalPages = controller.activeRows.length;
-      final pageLabel = totalPages > 0 ? '${pageIndex + 1} of $totalPages' : '1';
-
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        color: all ? const Color(0xFF1E293B) : const Color(0xFFD97706),
-        child: Row(
-          children: [
-            Icon(
-              all ? Icons.public : Icons.looks_one,
-              color: Colors.white,
-              size: 18,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                all
-                    ? 'Editing Master Template (applies to all $totalPages certificates)'
-                    : 'Editing Certificate $pageLabel (single page override)',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
+      if (!controller.canDesign) {
+        return Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.design_services_outlined, size: 88),
+                const SizedBox(height: 16),
+                Text(
+                  controller.hasBackgrounds
+                      ? 'Add data to create your pages'
+                      : 'Start with your master image',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            SegmentedButton<EditScope>(
-              showSelectedIcon: false,
-              style: ButtonStyle(
-                foregroundColor: const WidgetStatePropertyAll(Colors.white),
-                side: const WidgetStatePropertyAll(
-                  BorderSide(color: Colors.white38),
+                const SizedBox(height: 12),
+                const Text(
+                  'Each spreadsheet row becomes one image. Add text, images or variables to one page or all pages.',
+                  textAlign: TextAlign.center,
                 ),
-                visualDensity: VisualDensity.compact,
-                padding: const WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: 8),
-                ),
-                backgroundColor: WidgetStateProperty.resolveWith((states) {
-                  return states.contains(WidgetState.selected)
-                      ? Colors.white24
-                      : Colors.transparent;
-                }),
-              ),
-              segments: const [
-                ButtonSegment(
-                  value: EditScope.allPages,
-                  label: Text('All Pages', style: TextStyle(fontSize: 11)),
-                ),
-                ButtonSegment(
-                  value: EditScope.thisPageOnly,
-                  label: Text('Single Page', style: TextStyle(fontSize: 11)),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed:
+                      () => controller.setStep(
+                        controller.hasBackgrounds
+                            ? ProjectStep.data
+                            : ProjectStep.images,
+                      ),
+                  icon: const Icon(Icons.add_circle_outline, size: 36),
+                  label: Text(
+                    controller.hasBackgrounds ? 'Add data' : 'Add master image',
+                  ),
                 ),
               ],
-              selected: {controller.scope.value},
-              onSelectionChanged: (val) => controller.scope.value = val.first,
             ),
-          ],
-        ),
+          ),
+        );
+      }
+      return LayoutBuilder(
+        builder:
+            (context, constraints) => Column(
+              children: [
+                const Expanded(child: CertificateCanvas()),
+                CanvaBottomToolbar(availableHeight: constraints.maxHeight),
+              ],
+            ),
       );
     });
   }

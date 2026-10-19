@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:csv/csv.dart';
 import 'package:xml/xml.dart';
+import 'package:path/path.dart' as p;
 
 import '../models/imported_sheet.dart';
 
@@ -23,9 +24,11 @@ class TabularParser {
     if (lower.endsWith('.xlsx')) {
       return _parseXlsx(bytes);
     }
-    final content = utf8.decode(bytes, allowMalformed: true);
-    final delimiter =
-        lower.endsWith('.tsv') || content.contains('\t') ? '\t' : ',';
+    if (!lower.endsWith('.csv') && !lower.endsWith('.tsv')) {
+      throw const FormatException('Use a CSV, TSV or Excel .xlsx file.');
+    }
+    final content = utf8.decode(bytes).replaceFirst(RegExp('^\uFEFF'), '');
+    final delimiter = lower.endsWith('.tsv') ? '\t' : _detectDelimiter(content);
     final rows = Csv(
       fieldDelimiter: delimiter,
       autoDetect: false,
@@ -44,6 +47,25 @@ class TabularParser {
         ),
       ],
     );
+  }
+
+  static String _detectDelimiter(String content) {
+    final counts = {',': 0, ';': 0, '\t': 0};
+    var quoted = false;
+    for (var i = 0; i < content.length; i++) {
+      final char = content[i];
+      if (char == '"') {
+        if (quoted && i + 1 < content.length && content[i + 1] == '"') {
+          i++;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (!quoted) {
+        if (char == '\n' || char == '\r') break;
+        if (counts.containsKey(char)) counts[char] = counts[char]! + 1;
+      }
+    }
+    return counts.keys.reduce((a, b) => counts[b]! > counts[a]! ? b : a);
   }
 
   static ImportedWorkbook _parseXlsx(Uint8List bytes) {
@@ -72,7 +94,13 @@ class TabularParser {
         final id = rel.getAttribute('Id');
         final target = rel.getAttribute('Target');
         if (id != null && target != null) {
-          relMap[id] = target.startsWith('xl/') ? target : 'xl/$target';
+          relMap[id] = p.posix.normalize(
+            target.startsWith('/')
+                ? target.substring(1)
+                : target.startsWith('xl/')
+                ? target
+                : 'xl/$target',
+          );
         }
       }
     }
@@ -112,6 +140,9 @@ class TabularParser {
           ),
         );
       }
+    }
+    if (sheets.isEmpty) {
+      throw const FormatException('This workbook has no readable worksheets.');
     }
     return ImportedWorkbook(sheets: sheets);
   }

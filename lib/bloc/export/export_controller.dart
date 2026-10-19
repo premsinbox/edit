@@ -31,17 +31,28 @@ class ExportController extends GetxController {
   }
 
   Future<void> export() async {
+    if (exporting.value) return;
     exporting.value = true;
     _cancel = false;
     result.value = null;
     try {
+      if (projectController.healthCheck().hasErrors) {
+        throw StateError(
+          'Resolve missing variable columns in Data before generating images.',
+        );
+      }
+      await projectController.reloadImages();
+      final total = projectController.activeRows.length;
+      progress.value = ExportProgress(0, total);
       final pages =
           selectedPages.isEmpty
                 ? List.generate(
                   projectController.activeRows.length,
                   (index) => index,
                 )
-                : selectedPages.toList()
+                : selectedPages
+                    .where((page) => page >= 0 && page < total)
+                    .toList()
             ..sort();
       final engine = ExportEngine(
         project: projectController.value,
@@ -52,6 +63,11 @@ class ExportController extends GetxController {
         pageIndexes: pages,
         onProgress: (value) => progress.value = value,
         shouldCancel: () => _cancel,
+      );
+    } catch (error) {
+      result.value = ExportResult(
+        createdFiles: const [],
+        failures: ['Export failed: $error'],
       );
     } finally {
       exporting.value = false;
@@ -69,8 +85,11 @@ class ExportController extends GetxController {
     }
     await SharePlus.instance.share(
       ShareParams(
-        title: 'Bulk Certificate Editor export',
-        files: [XFile(files.last.path)],
+        title: 'Bulk Image export',
+        files:
+            files.last.path.endsWith('.zip')
+                ? [XFile(files.last.path)]
+                : files.map((file) => XFile(file.path)).toList(),
       ),
     );
   }

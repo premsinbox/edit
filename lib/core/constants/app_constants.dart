@@ -3,7 +3,7 @@ import 'dart:ui';
 class AppConstants {
   const AppConstants._();
 
-  static const appName = 'Bulk Certificate Editor';
+  static const appName = 'Bulk Image';
   static const projectsFolder = 'bulk_certificate_editor';
   static const pageWidth = 1123.0;
   static const pageHeight = 794.0;
