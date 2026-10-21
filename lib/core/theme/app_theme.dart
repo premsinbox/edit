@@ -1,93 +1,70 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  const AppTheme._();
-
-  static ThemeData light() {
-    final base = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.black,
-        brightness: Brightness.light,
-      ),
+  static const green = Color(0xff25d366),
+      teal = Color(0xff008069),
+      highlight = Color(0xffd9fdd3),
+      ink = Color(0xff111b21),
+      muted = Color(0xff667781),
+      surface = Color(0xfff0f2f5),
+      divider = Color(0xffe9edef),
+      canvas = Color(0xffefeae2);
+  static ThemeData build(bool dark) {
+    final colors = ColorScheme.fromSeed(
+      seedColor: teal,
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ).copyWith(
+      primary: dark ? const Color(0xff00a884) : teal,
+      secondary: green,
+      error: const Color(0xffba1a1a),
+      surface: dark ? const Color(0xff202c33) : Colors.white,
     );
-    return _shape(base).copyWith(
-      scaffoldBackgroundColor: const Color(0xFFF5F5F6),
-      canvasColor: const Color(0xFFE9E9EC),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme),
-    );
-  }
-
-  static ThemeData dark() {
-    final base = ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Colors.white,
-        brightness: Brightness.dark,
-      ),
-    );
-    return _shape(base).copyWith(
-      scaffoldBackgroundColor: const Color(0xFF0A0A0A),
-      canvasColor: const Color(0xFF1F1F22),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme),
-    );
-  }
-
-  static ThemeData _shape(ThemeData base) {
-    final border = OutlineInputBorder(
+    final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: base.colorScheme.outlineVariant),
     );
-    return base.copyWith(
-      iconTheme: base.iconTheme.copyWith(size: 32),
-      iconButtonTheme: const IconButtonThemeData(
-        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
-      ),
-      filledButtonTheme: const FilledButtonThemeData(
-        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
-      ),
-      outlinedButtonTheme: const OutlinedButtonThemeData(
-        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(56, 56))),
-      ),
-      appBarTheme: AppBarTheme(
+    return ThemeData(
+      useMaterial3: true,
+      fontFamily: 'Inter',
+      colorScheme: colors,
+      scaffoldBackgroundColor: dark ? ink : Colors.white,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: teal,
+        foregroundColor: Colors.white,
+        toolbarHeight: 56,
+        elevation: 0,
         centerTitle: false,
-        elevation: 0,
-        backgroundColor: base.colorScheme.surface,
-        foregroundColor: base.colorScheme.onSurface,
       ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        clipBehavior: Clip.antiAlias,
-        color: base.colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: base.colorScheme.outlineVariant),
-        ),
-      ),
-      chipTheme: base.chipTheme.copyWith(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(999),
-          side: BorderSide(color: base.colorScheme.outlineVariant),
-        ),
-      ),
+      dividerTheme: const DividerThemeData(color: divider, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
-        isDense: true,
         filled: true,
-        border: border,
-        enabledBorder: border,
-        focusedBorder: border.copyWith(
-          borderSide: BorderSide(color: base.colorScheme.onSurface, width: 1.5),
+        fillColor: dark ? const Color(0xff202c33) : surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide.none,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
         ),
       ),
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: ButtonStyle(
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: green,
+          foregroundColor: ink,
+          shape: shape,
+          minimumSize: const Size(48, 48),
         ),
+      ),
+      cardTheme: CardThemeData(elevation: 0, shape: shape),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: green,
+        foregroundColor: ink,
+        shape: CircleBorder(),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+        selectedColor: highlight,
       ),
     );
   }
