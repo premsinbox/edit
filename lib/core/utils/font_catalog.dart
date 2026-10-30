@@ -61,6 +61,37 @@ class FontCatalog {
     imported[name] = path;
   }
 
+  static Future<String> importFont(
+    String source, {
+    Directory? directory,
+  }) async {
+    final extension = p.extension(source).toLowerCase();
+    if (!['.ttf', '.otf'].contains(extension)) {
+      throw const FormatException('Choose a TTF or OTF font.');
+    }
+    final dir = directory ?? await fontDirectory();
+    await dir.create(recursive: true);
+    final base = p.basenameWithoutExtension(source);
+    var name = base, number = 2;
+    bool used(String value) => [
+      ...bundled,
+      ...imported.keys,
+    ].any((item) => item.toLowerCase() == value.toLowerCase());
+    while (used(name) ||
+        await File(p.join(dir.path, '$name$extension')).exists()) {
+      name = '$base (${number++})';
+    }
+    final destination = File(p.join(dir.path, '$name$extension'));
+    await File(source).copy(destination.path);
+    try {
+      await register(destination.path);
+      return name;
+    } catch (_) {
+      await destination.delete();
+      rethrow;
+    }
+  }
+
   static String category(String name) {
     if (imported.containsKey(name)) {
       return 'My fonts';

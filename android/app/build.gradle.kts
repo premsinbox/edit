@@ -19,6 +19,14 @@ android {
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libraries in downloadable APKs. Android extracts
+            // them at installation; app features and native code are unchanged.
+            useLegacyPackaging = true
+        }
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.widgettree.bulkimage"

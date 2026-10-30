@@ -90,6 +90,27 @@ void main() {
     },
   );
 
+  test(
+    'batched saves cross chunk boundaries and roll back later chunk failure',
+    () async {
+      final project =
+          savedProject()
+            ..rows = List.generate(
+              451,
+              (i) => Recipient(id: 'row-$i', cells: {'Name': 'Recipient $i'}),
+            );
+      await repository.save(project);
+      expect((await repository.all()).single.toJson(), project.toJson());
+      final before = project.toJson();
+      project.name = 'Invalid batch';
+      project.rows.add(
+        Recipient(id: 'row-0', cells: {'Name': 'Duplicate in final chunk'}),
+      );
+      await expectLater(repository.save(project), throwsA(isA<Exception>()));
+      expect((await repository.all()).single.toJson(), before);
+    },
+  );
+
   test('file database survives closing and reopening', () async {
     await database.close();
     final file = File('${directory.path}/projects.sqlite');

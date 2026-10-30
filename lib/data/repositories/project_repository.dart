@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show Variable;
 import 'package:archive/archive.dart';
 import '../../domain/entities/project.dart';
 import '../database/app_database.dart';
+import '../services/app_settings.dart';
 import '../../core/utils/font_catalog.dart';
 
 class ProjectRepository {
@@ -77,11 +78,22 @@ class ProjectRepository {
           (e) => <String, dynamic>{'id': e.key, 'diff': e.value},
         ),
       };
-      for (final value in values) {
-        await db.customStatement(
-          'INSERT INTO $table(project_id,id,payload) VALUES (?,?,?)',
-          [project.id, value['id'], jsonEncode(value)],
-        );
+      final iterator = values.iterator;
+      var remaining = true;
+      while (remaining) {
+        await db.batch((batch) {
+          for (var count = 0; count < 200; count++) {
+            if (!iterator.moveNext()) {
+              remaining = false;
+              break;
+            }
+            final value = iterator.current;
+            batch.customStatement(
+              'INSERT INTO $table(project_id,id,payload) VALUES (?,?,?)',
+              [project.id, value['id'], jsonEncode(value)],
+            );
+          }
+        });
       }
     }
   });
@@ -115,9 +127,14 @@ class ProjectRepository {
     final files = {
       ...project.images.map((e) => e.path),
       ...project.layers.map((e) => e.path).where((s) => s.isNotEmpty),
+      ...project.layers.map((e) => e.code.logoPath).where((s) => s.isNotEmpty),
     };
     for (final diff in project.overrides.values) {
       for (final layer in diff.values) {
+        if (layer['code'] is Map &&
+            (layer['code']['logoPath'] as String? ?? '').isNotEmpty) {
+          files.add(layer['code']['logoPath']);
+        }
         if (layer['path'] is String && (layer['path'] as String).isNotEmpty) {
           files.add(layer['path']);
         }
@@ -257,6 +274,10 @@ class ProjectRepository {
           ..id = newId()
           ..trashed = null
           ..edited = DateTime.now();
+    project.name = uniqueProjectName(
+      project.name,
+      (await all()).map((p) => p.name),
+    );
     await save(project);
     return project;
   }

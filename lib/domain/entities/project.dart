@@ -1,7 +1,15 @@
 import 'dart:convert';
+import 'dart:math';
+import 'code_options.dart';
+export 'code_options.dart';
 
 typedef Json = Map<String, dynamic>;
-String newId() => DateTime.now().microsecondsSinceEpoch.toString();
+final _idRandom = Random.secure();
+String newId() =>
+    List.generate(
+      16,
+      (_) => _idRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
 T clone<T>(T object, T Function(Json) fromJson) =>
     fromJson(jsonDecode(jsonEncode(object)) as Json);
 
@@ -26,8 +34,9 @@ class BackgroundAsset {
     this.height = 850,
     this.name = '',
     this.crop = const [0, 0, 1, 1],
+    this.cropMode = 'Original',
   });
-  String id, path, name;
+  String id, path, name, cropMode;
   double width, height;
   List<double> crop;
   Json toJson() => {
@@ -37,11 +46,17 @@ class BackgroundAsset {
     'height': height,
     'name': name,
     'crop': crop,
+    'cropMode': cropMode,
   };
   factory BackgroundAsset.fromJson(Json j) => BackgroundAsset(
     id: j['id'],
     path: j['path'],
     name: j['name'] ?? '',
+    cropMode:
+        j['cropMode'] ??
+        ((j['crop'] as List?)?.toString().replaceAll('.0', '') == '[0, 0, 1, 1]'
+            ? 'Original'
+            : 'Custom'),
     width: (j['width'] as num).toDouble(),
     height: (j['height'] as num).toDouble(),
     crop: (j['crop'] as List).map((e) => (e as num).toDouble()).toList(),
@@ -52,7 +67,7 @@ class LayerModel {
   LayerModel({
     required this.id,
     this.type = 'text',
-    this.text = 'Your text',
+    this.text = 'Your Text',
     this.x = .18,
     this.y = .4,
     this.w = .64,
@@ -68,6 +83,8 @@ class LayerModel {
     this.bold = false,
     this.italic = false,
     this.underline = false,
+    this.strike = false,
+    this.wordSpacing = 0,
     this.align = 'center',
     this.spacing = 0,
     this.lineHeight = 1.2,
@@ -77,7 +94,36 @@ class LayerModel {
     this.fit = 'contain',
     this.column = '',
     this.textCase = 'none',
-  });
+    bool? preserveAspect,
+    this.scaleText = false,
+    this.autoFit = false,
+    this.tightText = true,
+    this.pattern = 'single',
+    this.crop = const [0, 0, 1, 1],
+    CodeOptions? code,
+  }) : code = code ?? CodeOptions(),
+       preserveAspect =
+           preserveAspect ??
+           const [
+             'image',
+             'frame',
+             'signature',
+             'sticker',
+             'icon',
+             'qr',
+             'overlay',
+             'template',
+           ].contains(type);
+  CodeOptions code;
+  bool get isCode => type == 'qr' || type == 'barcode';
+  bool preserveAspect, scaleText, autoFit;
+  bool tightText;
+  String pattern;
+  bool strike;
+  double wordSpacing;
+  List<double> crop;
+  bool get isArtwork =>
+      !const ['text', 'qr', 'barcode', 'shape', 'watermark'].contains(type);
   String id, type, text, font, path, align, fit, column, textCase;
   double x, y, w, h, angle, size, minSize, opacity, spacing, lineHeight;
   int color;
@@ -85,6 +131,7 @@ class LayerModel {
   Json toJson() => {
     'id': id,
     'type': type,
+    'code': code.toJson(),
     'text': text,
     'x': x,
     'y': y,
@@ -101,6 +148,8 @@ class LayerModel {
     'bold': bold,
     'italic': italic,
     'underline': underline,
+    'strike': strike,
+    'wordSpacing': wordSpacing,
     'align': align,
     'spacing': spacing,
     'lineHeight': lineHeight,
@@ -110,10 +159,19 @@ class LayerModel {
     'fit': fit,
     'column': column,
     'textCase': textCase,
+    'preserveAspect': preserveAspect,
+    'scaleText': scaleText,
+    'autoFit': autoFit,
+    'tightText': tightText,
+    'pattern': pattern,
+    'crop': crop,
   };
   factory LayerModel.fromJson(Json j) {
     final l = LayerModel(id: j['id']);
     l.type = j['type'] ?? 'text';
+    l.code = CodeOptions.fromJson(
+      j['code'] == null ? null : Map<String, dynamic>.from(j['code']),
+    );
     l.text = j['text'] ?? '';
     l.font = j['font'] ?? 'Inter';
     l.path = j['path'] ?? '';
@@ -121,6 +179,26 @@ class LayerModel {
     l.fit = j['fit'] ?? 'contain';
     l.column = j['column'] ?? '';
     l.textCase = j['textCase'] ?? 'none';
+    l.preserveAspect =
+        j['preserveAspect'] ??
+        const [
+          'image',
+          'frame',
+          'signature',
+          'sticker',
+          'icon',
+          'qr',
+          'overlay',
+          'template',
+        ].contains(l.type);
+    l.scaleText = j['scaleText'] ?? false;
+    l.autoFit = j['autoFit'] ?? true;
+    l.tightText = j['tightText'] ?? true;
+    l.pattern = j['pattern'] ?? 'single';
+    l.crop =
+        (j['crop'] as List? ?? [0, 0, 1, 1])
+            .map((e) => (e as num).toDouble())
+            .toList();
     l.x = (j['x'] as num).toDouble();
     l.y = (j['y'] as num).toDouble();
     l.w = (j['w'] as num).toDouble();
@@ -136,6 +214,8 @@ class LayerModel {
     l.bold = j['bold'] ?? false;
     l.italic = j['italic'] ?? false;
     l.underline = j['underline'] ?? false;
+    l.strike = j['strike'] ?? false;
+    l.wordSpacing = (j['wordSpacing'] as num? ?? 0).toDouble();
     l.shadow = j['shadow'] ?? false;
     l.flipX = j['flipX'] ?? false;
     l.flipY = j['flipY'] ?? false;
@@ -147,11 +227,17 @@ class LayerModel {
 class Project {
   Project({required this.id, required this.name});
   String id, name;
+  String generationMode = 'certificate';
+  bool get isCodeGeneration => generationMode != 'certificate';
+  CodeLayout codeLayout = CodeLayout();
+  List<Json> generationHistory = [];
   DateTime edited = DateTime.now();
   DateTime? trashed;
   int step = 0, completed = 0;
   double ratio = 1.414;
   String pairing = 'one', matchColumn = '', sourceName = '';
+  String filenameMode = 'auto', filenameColumn = '', filenameBase = '';
+  Map<String, String> customFilenames = {};
   List<BackgroundAsset> images = [];
   List<String> headers = [];
   List<Recipient> rows = [];
@@ -163,6 +249,9 @@ class Project {
   Json toJson() => {
     'id': id,
     'name': name,
+    'generationMode': generationMode,
+    'codeLayout': codeLayout.toJson(),
+    'generationHistory': generationHistory,
     'edited': edited.toIso8601String(),
     'trashed': trashed?.toIso8601String(),
     'step': step,
@@ -171,6 +260,10 @@ class Project {
     'pairing': pairing,
     'matchColumn': matchColumn,
     'sourceName': sourceName,
+    'filenameMode': filenameMode,
+    'filenameColumn': filenameColumn,
+    'filenameBase': filenameBase,
+    'customFilenames': customFilenames,
     'images': images.map((e) => e.toJson()).toList(),
     'headers': headers,
     'rows': rows.map((e) => e.toJson()).toList(),
@@ -180,14 +273,32 @@ class Project {
   };
   factory Project.fromJson(Json j) {
     final p = Project(id: j['id'], name: j['name']);
+    p.generationMode =
+        const ['certificate', 'qr', 'barcode'].contains(j['generationMode'])
+            ? j['generationMode']
+            : 'certificate';
+    p.codeLayout = CodeLayout.fromJson(
+      j['codeLayout'] == null
+          ? null
+          : Map<String, dynamic>.from(j['codeLayout']),
+    );
+    p.generationHistory =
+        (j['generationHistory'] as List? ?? [])
+            .map((v) => Map<String, dynamic>.from(v))
+            .toList();
     p.edited = DateTime.parse(j['edited']);
     p.trashed = DateTime.tryParse(j['trashed'] ?? '');
-    p.step = j['step'] ?? 0;
-    p.completed = j['completed'] ?? 0;
-    p.ratio = (j['ratio'] as num? ?? 1.414).toDouble();
+    p.step = (j['step'] as num? ?? 0).toInt().clamp(0, 4);
+    p.completed = (j['completed'] as num? ?? 0).toInt().clamp(p.step, 4);
+    final ratio = (j['ratio'] as num? ?? 1.414).toDouble();
+    p.ratio = ratio.isFinite && ratio > 0 ? ratio : 1.414;
     p.pairing = j['pairing'] ?? 'one';
     p.matchColumn = j['matchColumn'] ?? '';
     p.sourceName = j['sourceName'] ?? '';
+    p.filenameMode = j['filenameMode'] ?? 'auto';
+    p.filenameColumn = j['filenameColumn'] ?? '';
+    p.filenameBase = j['filenameBase'] ?? '';
+    p.customFilenames = Map<String, String>.from(j['customFilenames'] ?? {});
     p.images =
         (j['images'] as List? ?? [])
             .map((e) => BackgroundAsset.fromJson(Map<String, dynamic>.from(e)))
@@ -258,7 +369,10 @@ class Project {
         master == null
             ? value
             : Map<String, dynamic>.fromEntries(
-              value.entries.where((e) => master.toJson()[e.key] != e.value),
+              value.entries.where(
+                (e) =>
+                    jsonEncode(master.toJson()[e.key]) != jsonEncode(e.value),
+              ),
             );
     if (diff.isEmpty) {
       overrides[recipient]?.remove(layer.id);

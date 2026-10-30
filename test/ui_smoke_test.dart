@@ -179,11 +179,22 @@ void main() {
     for (final screen in screens.entries) {
       testWidgets('${screen.key} renders at ${viewport.key}', (tester) async {
         await open(tester, screen.key, viewport.value);
-        expect(find.text(screen.value), findsOneWidget);
+        if (screen.key == '/') {
+          expect(find.text(screen.value), findsOneWidget);
+          expect(find.byType(AppBar), findsOneWidget);
+        } else {
+          expect(find.byType(AppBar), findsNothing);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.label == screen.value,
+            ),
+            findsOneWidget,
+          );
+        }
       });
     }
 
-    testWidgets('font picker and contextual tick at ${viewport.key}', (
+    testWidgets('font picker and close tools at ${viewport.key}', (
       tester,
     ) async {
       await open(tester, '/editor', viewport.value);
@@ -191,9 +202,11 @@ void main() {
       editor.select(flow.p.layers[1]);
       await tester.pumpAndSettle();
       expect(find.byType(EditToolBar), findsOneWidget);
-      expect(find.byTooltip('Done editing'), findsOneWidget);
+      expect(find.byTooltip('Close tools'), findsOneWidget);
 
       await tester.tap(find.text('Font'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('All fonts'));
       await tester.pumpAndSettle();
       expect(find.byType(FontPicker), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -208,7 +221,7 @@ void main() {
       expect(flow.p.layers[1].font, 'Lora');
       Get.back<void>();
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Done editing'));
+      await tester.tap(find.byTooltip('Close tools'));
       await tester.pumpAndSettle();
       expect(editor.selectedLayer.value, isNull);
       expect(find.byType(DefaultToolBar), findsOneWidget);
@@ -220,7 +233,13 @@ void main() {
     testWidgets('data warnings fit at ${viewport.key}', (tester) async {
       flow.p.rows.last.cells['Course'] = '';
       await open(tester, '/data', viewport.value);
+      final checks = find.textContaining('data checks');
+      await tester.ensureVisible(checks);
+      await tester.tap(checks);
+      await tester.pumpAndSettle();
       expect(find.text('Empty cells in Course'), findsOneWidget);
+      Get.back<void>();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('font search fits above keyboard at ${viewport.key}', (
@@ -230,6 +249,8 @@ void main() {
       Get.find<EditorController>().select(flow.p.layers[1]);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Font'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('All fonts'));
       await tester.pumpAndSettle();
       tester.view.viewInsets = FakeViewPadding(
         bottom: viewport.value.height * .4,

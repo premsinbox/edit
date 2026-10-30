@@ -1,0 +1,105 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../core/utils/font_catalog.dart';
+import '../../data/database/app_database.dart';
+import '../../data/repositories/project_repository.dart';
+import '../../data/services/app_settings.dart';
+import '../editor/project_flow_controller.dart';
+import '../../routes/app_routes.dart';
+import 'bulk_logo_painter.dart';
+
+class SplashController extends GetxController
+    with GetSingleTickerProviderStateMixin {
+  late final AnimationController anim;
+  bool _navigated = false;
+  Future<void>? _warmUpFuture;
+  String? _initError;
+
+  @override
+  void onInit() {
+    super.onInit();
+    anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: kSplashMs),
+    );
+  }
+
+  @override
+  void onReady() {
+    super.onReady();
+    _warmUpFuture ??= _warmUp();
+    _run();
+  }
+
+  Future<void> _run() async {
+    if (isClosed || _navigated) return;
+    // Animation and app start-up work run together, so the splash never
+    // waits longer than it has to.
+    await Future.wait([anim.forward(), _warmUpFuture ?? _warmUp()]);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    _goNext();
+  }
+
+  /// Put start-up work here (open the drift database, read settings...).
+  Future<void> _warmUp() async {
+    try {
+      if (!Get.isRegistered<ProjectRepository>()) {
+        final root = await Directory(
+          p.join((await getApplicationDocumentsDirectory()).path, 'bulk_image'),
+        ).create(recursive: true);
+        final database = AppDatabase(
+          File(p.join(root.path, 'projects.sqlite')),
+        );
+        Get.put(ProjectRepository(database, root), permanent: true);
+        final settings = await AppSettings(root).load();
+        Get.put(settings, permanent: true);
+        Get.put(ProjectFlowController(), permanent: true);
+        await FontCatalog.load();
+        if (settings.mode.value != ThemeMode.system) {
+          Get.changeThemeMode(settings.mode.value);
+        }
+      }
+    } catch (e) {
+      _initError = e.toString();
+    }
+  }
+
+  /// Tapping the screen skips the animation.
+  Future<void> skip() async {
+    anim.stop();
+    await (_warmUpFuture ??= _warmUp());
+    _goNext();
+  }
+
+  void _goNext() {
+    if (_navigated || isClosed) return;
+    _navigated = true;
+    if (_initError != null) {
+      Get.offAll(
+        () => Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Bulk Image could not start. Your saved files have not been removed.\n\n$_initError',
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    Get.offAllNamed(AppRoutes.dashboard);
+  }
+
+  @override
+  void onClose() {
+    anim.dispose();
+    super.onClose();
+  }
+}

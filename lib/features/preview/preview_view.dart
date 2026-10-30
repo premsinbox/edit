@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'preview_controller.dart';
+import 'filename_sheet.dart';
+import 'production_workspace.dart';
+import 'generation_history.dart';
+import '../../domain/entities/project.dart';
 import '../../core/widgets/flow_scaffold.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/widgets/option_pill.dart';
+import '../../core/widgets/app_sheet.dart';
+import '../../core/utils/output_names.dart';
 import '../../data/services/certificate_renderer.dart';
 
 class PreviewView extends GetView<PreviewController> {
@@ -11,205 +17,296 @@ class PreviewView extends GetView<PreviewController> {
   @override
   Widget build(BuildContext context) => FlowScaffold(
     title: 'Preview certificates',
-    body: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            onChanged: (v) => controller.query.value = v,
-            decoration: const InputDecoration(
-              hintText: 'Search recipients',
-              prefixIcon: Padding(
-                padding: EdgeInsets.all(12),
-                child: AppIcon('search'),
-              ),
-            ),
-          ),
-        ),
-        Obx(
-          () => SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+    actions: [
+      IconButton(
+        tooltip: 'Generation history',
+        onPressed: () => openGenerationHistory(controller.flow),
+        icon: const AppIcon('history'),
+      ),
+    ],
+    body: CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Row(
               children: [
-                for (final f in ['All', 'Edited', 'Warnings'])
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(f),
-                      selected: controller.filter.value == f,
-                      onSelected: (_) => controller.filter.value = f,
+                Expanded(
+                  child: TextField(
+                    onChanged: (v) => controller.query.value = v,
+                    decoration: const InputDecoration(
+                      hintText: 'Search pages',
+                      prefixIcon: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: AppIcon('search'),
+                      ),
                     ),
                   ),
-                TextButton(
-                  onPressed:
-                      () => controller.flow.selectedPages.assignAll(
-                        controller.rows.map((r) => r.id),
-                      ),
-                  child: const Text('Select all'),
                 ),
-                TextButton(
-                  onPressed: controller.flow.selectedPages.clear,
-                  child: const Text('Clear'),
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Filenames',
+                  child: OutlinedButton.icon(
+                    onPressed: () => openFilenameSheet(controller.flow),
+                    icon: const AppIcon('file', size: 18),
+                    label: const Text('Filenames'),
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        Expanded(
-          child: Obx(() {
-            controller.flow.revision.value;
-            final rows = controller.rows;
-            return LayoutBuilder(
-              builder:
-                  (context, c) => GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: (c.maxWidth / 135).floor().clamp(3, 8),
-                      childAspectRatio: .85,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 48,
+            child: Obx(
+              () => ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final filter in ['All', 'Edited', 'Warnings'])
+                    OptionPill(
+                      label: filter,
+                      selected: controller.filter.value == filter,
+                      onTap: () => controller.filter.value = filter,
+                      compact: true,
                     ),
-                    itemCount: rows.length + 1,
-                    itemBuilder: (_, i) {
-                      final row = i == 0 ? null : rows[i - 1];
-                      final edited =
-                          row != null &&
-                          controller.flow.p.overrides[row.id]?.isNotEmpty ==
-                              true;
-                      return InkWell(
-                        onTap: () => controller.open(row),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color:
-                                  row == null
-                                      ? AppTheme.teal
-                                      : AppTheme.divider,
-                              width: row == null ? 2 : 1,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: Center(
-                                  child: CertificateThumbnail(
-                                    project: controller.flow.p,
-                                    row: row,
-                                    index:
-                                        row == null
-                                            ? 0
-                                            : controller.flow.p.activeRows
-                                                .indexWhere(
-                                                  (r) => r.id == row.id,
-                                                ),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(
-                                height: 34,
-                                child: Row(
-                                  children: [
-                                    if (row != null)
-                                      SizedBox(
-                                        width: 30,
-                                        child: Obx(
-                                          () => Checkbox(
-                                            value: controller.flow.selectedPages
-                                                .contains(row.id),
-                                            onChanged: (v) {
-                                              if (v == true) {
-                                                controller.flow.selectedPages
-                                                    .add(row.id);
-                                              } else {
-                                                controller.flow.selectedPages
-                                                    .remove(row.id);
-                                              }
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                    Expanded(
-                                      child: Text(
-                                        row == null
-                                            ? 'Master'
-                                            : row.cells.values.firstOrNull ??
-                                                'Page $i',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    if (edited)
-                                      PopupMenuButton<String>(
-                                        padding: EdgeInsets.zero,
-                                        icon: const AppIcon('more', size: 14),
-                                        onSelected: (v) {
-                                          if (v == 'reset') {
-                                            controller.reset(row);
-                                          } else {
-                                            controller.flow.promotePage(row);
-                                          }
-                                        },
-                                        itemBuilder:
-                                            (_) => [
-                                              const PopupMenuItem(
-                                                value: 'reset',
-                                                child: Text('Reset to master'),
-                                              ),
-                                              const PopupMenuItem(
-                                                value: 'apply',
-                                                child: Text(
-                                                  'Apply to all pages',
-                                                ),
-                                              ),
-                                            ],
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (edited)
-                                const Text(
-                                  'Edited',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: AppTheme.teal,
-                                  ),
-                                ),
-                              if (row != null && controller.warning(row))
-                                const Text(
-                                  'Warnings',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.orange,
-                                  ),
-                                ),
-                            ],
-                          ),
+                  TextButton(
+                    onPressed:
+                        () => controller.flow.selectedPages.addAll(
+                          controller.rows.map((r) => r.id),
                         ),
-                      );
-                    },
+                    child: const Text('Select all'),
                   ),
-            );
-          }),
-        ),
-      ],
-    ),
-    bottom: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Obx(
-        () => FilledButton(
-          onPressed: () => controller.flow.go(4),
-          child: Text(
-            controller.flow.selectedPages.isEmpty
-                ? 'Next: Export all'
-                : 'Export ${controller.flow.selectedPages.length} selected',
+                  TextButton(
+                    onPressed: controller.flow.selectedPages.clear,
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
+        Obx(() {
+          controller.flow.revision.value;
+          final rows = controller.rows,
+              p = controller.flow.p,
+              names = OutputNames.all(p),
+              active = p.activeRows;
+          final indexes = {
+            for (var i = 0; i < active.length; i++) active[i].id: i,
+          };
+          if (rows.isEmpty) {
+            return const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: Text('No pages match your search.')),
+            );
+          }
+          return SliverLayoutBuilder(
+            builder:
+                (context, limits) => SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: (limits.crossAxisExtent / 190)
+                          .floor()
+                          .clamp(2, 6),
+                      childAspectRatio: .9,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => page(
+                        context,
+                        rows[index],
+                        indexes[rows[index].id]!,
+                        names[rows[index].id]!,
+                      ),
+                      childCount: rows.length,
+                    ),
+                  ),
+                ),
+          );
+        }),
+      ],
     ),
+    bottom:
+        MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : Padding(
+              padding: const EdgeInsets.all(16),
+              child: Obx(
+                () => SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed:
+                        controller.flow.p.activeRows.isEmpty
+                            ? null
+                            : () => controller.flow.go(4),
+                    child: Text(
+                      controller.flow.p.activeRows.every(
+                            (row) =>
+                                !controller.flow.selectedPages.contains(row.id),
+                          )
+                          ? 'Next: Export all'
+                          : 'Export ${controller.flow.p.activeRows.where((row) => controller.flow.selectedPages.contains(row.id)).length} selected',
+                    ),
+                  ),
+                ),
+              ),
+            ),
   );
+  Widget page(BuildContext context, Recipient row, int index, String filename) {
+    final p = controller.flow.p,
+        colors = Theme.of(context).colorScheme,
+        edited = p.overrides[row.id]?.isNotEmpty == true;
+    return Obx(() {
+      final selected = controller.flow.selectedPages.contains(row.id);
+      return Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 1.5 : .7,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => controller.open(row),
+          onLongPress:
+              () => openProductionWorkspace(controller.flow, row, index),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Center(
+                          child: CertificateThumbnail(
+                            project: p,
+                            row: row,
+                            index: index,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 4,
+                      top: 4,
+                      child: Checkbox(
+                        value: selected,
+                        onChanged: (_) => controller.toggle(row),
+                      ),
+                    ),
+                    Positioned(
+                      right: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surface.withValues(alpha: .95),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            filename,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            edited
+                                ? 'Edited'
+                                : controller.warning(row)
+                                ? 'Check data'
+                                : row.cells.values.firstOrNull ??
+                                    'Page ${index + 1}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Zoom preview',
+                      onPressed:
+                          () => openProductionWorkspace(
+                            controller.flow,
+                            row,
+                            index,
+                          ),
+                      icon: const AppIcon('fit', size: 18),
+                    ),
+                    if (edited)
+                      IconButton(
+                        tooltip: 'Page options',
+                        onPressed:
+                            () => showAppSheet(
+                              'Page options',
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    title: const Text('Reset page edits'),
+                                    onTap: () {
+                                      Get.back();
+                                      controller.reset(row);
+                                    },
+                                  ),
+                                  ListTile(
+                                    title: const Text(
+                                      'Apply changes to all pages',
+                                    ),
+                                    onTap: () {
+                                      Get.back();
+                                      controller.flow.promotePage(row);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                        icon: const AppIcon('more', size: 18),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
 }

@@ -6,22 +6,65 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:path/path.dart' as path;
 import '../../domain/entities/project.dart';
 import '../../core/utils/variables.dart';
+import '../../core/utils/text_layout.dart';
+import 'watermark_renderer.dart';
+import 'shape_renderer.dart';
+import 'code_service.dart';
+import 'code_painter.dart';
 
 class ImageCacheService {
   static final Map<String, ui.Image> _images = {};
   static final Map<String, Future<ui.Image>> _pending = {};
   static Future<ui.Image> decode(String path, int size) async {
     final bytes = await File(path).readAsBytes();
-    final codec = await ui.instantiateImageCodec(
-      bytes,
-      targetWidth: size,
-      allowUpscaling: false,
-    );
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     try {
-      return (await codec.getNextFrame()).image;
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final scale = math.min(
+          1.0,
+          size / math.max(descriptor.width, descriptor.height),
+        );
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: math.max(1, (descriptor.width * scale).round()),
+          targetHeight: math.max(1, (descriptor.height * scale).round()),
+        );
+        try {
+          return (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
     } finally {
-      codec.dispose();
+      buffer.dispose();
     }
+  }
+
+  static Set<String> pathsFor(
+    Project project, {
+    Recipient? row,
+    int index = 0,
+    bool master = false,
+  }) {
+    final background = backgroundFor(project, row, index);
+    final paths = <String>{if (background != null) background.path};
+    for (final layer in project.layersFor(master ? null : row?.id)) {
+      if (layer.isCode &&
+          layer.code.kind == 'qr' &&
+          layer.code.logoPath.isNotEmpty) {
+        paths.add(layer.code.logoPath);
+      }
+      if (layer.isArtwork) {
+        final path =
+            layer.column.isEmpty ? layer.path : row?.cells[layer.column] ?? '';
+        if (path.isNotEmpty) {
+          paths.add(path);
+        }
+      }
+    }
+    return paths;
   }
 
   static Future<Map<String, ui.Image>> load(
@@ -31,24 +74,15 @@ class ImageCacheService {
     int index = 0,
     bool cache = true,
     bool master = false,
+    Map<String, ui.Image> reuse = const {},
   }) async {
-    final background = backgroundFor(project, row, index);
-    final paths = <String>{if (background != null) background.path};
-    for (final layer in project.layersFor(master ? null : row?.id)) {
-      if (layer.type == 'image' || layer.type == 'signature') {
-        final path =
-            layer.column.isEmpty ? layer.path : row?.cells[layer.column] ?? '';
-        if (path.isNotEmpty) {
-          paths.add(path);
-        }
-      }
-    }
+    final paths = pathsFor(project, row: row, index: index, master: master);
     final result = <String, ui.Image>{};
     for (final path in paths) {
       final key = '$path@$size';
       try {
         if (!cache) {
-          result[path] = await decode(path, size);
+          result[path] = reuse[path] ?? await decode(path, size);
           continue;
         }
         if (!_images.containsKey(key)) {
@@ -64,7 +98,12 @@ class ImageCacheService {
         continue;
       }
     }
-    while (_images.length > 16) {
+    int retainedBytes() => _images.values.fold(
+      0,
+      (sum, image) => sum + image.width * image.height * 4,
+    );
+    while (_images.length > 1 &&
+        (_images.length > 16 || retainedBytes() > 64 * 1024 * 1024)) {
       _images.remove(_images.keys.first);
     }
     return result;
@@ -99,8 +138,14 @@ class CertificatePainter extends CustomPainter {
     required this.index,
     required this.images,
     this.master = false,
+    this.paintBackground = true,
+    this.layers,
+    this.fingerprint,
   });
+  final List<LayerModel>? layers;
+  final String? fingerprint;
   final bool master;
+  final bool paintBackground;
   final Project project;
   final Recipient? row;
   final int index;
@@ -109,10 +154,10 @@ class CertificatePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawColor(Colors.white, BlendMode.srcOver);
+    if (paintBackground) canvas.drawColor(Colors.white, BlendMode.srcOver);
     final bg = backgroundFor(project, row, index);
     final image = images[bg?.path];
-    if (bg != null && image != null) {
+    if (paintBackground && bg != null && image != null) {
       final r = bg.crop;
       final src = Rect.fromLTWH(
         r[0] * image.width,
@@ -129,16 +174,19 @@ class CertificatePainter extends CustomPainter {
         image,
         src,
         dest,
-        Paint()..filterQuality = FilterQuality.high,
+        Paint()
+          ..isAntiAlias = true
+          ..filterQuality = FilterQuality.high,
       );
     }
-    for (final l in project.layersFor(master ? null : row?.id)) {
+    for (final l in (layers ?? project.layersFor(master ? null : row?.id))) {
       paintLayer(canvas, size, l);
     }
     canvas.restore();
   }
 
   void paintLayer(Canvas canvas, Size size, LayerModel l) {
+    l = CanvasTextLayout.fit(l, project, row, index);
     final box = Rect.fromLTWH(
       l.x * size.width,
       l.y * size.height,
@@ -192,9 +240,12 @@ class CertificatePainter extends CustomPainter {
             color: color,
             fontWeight: l.bold ? FontWeight.bold : FontWeight.normal,
             fontStyle: l.italic ? FontStyle.italic : FontStyle.normal,
-            decoration:
-                l.underline ? TextDecoration.underline : TextDecoration.none,
+            decoration: TextDecoration.combine([
+              if (l.underline) TextDecoration.underline,
+              if (l.strike) TextDecoration.lineThrough,
+            ]),
             letterSpacing: l.spacing * size.width / 1200,
+            wordSpacing: l.wordSpacing * size.width / 1200,
             height: l.lineHeight,
             shadows:
                 l.shadow
@@ -212,6 +263,7 @@ class CertificatePainter extends CustomPainter {
         textAlign: switch (l.align) {
           'left' => TextAlign.left,
           'right' => TextAlign.right,
+          'justify' => TextAlign.justify,
           _ => TextAlign.center,
         },
       )..layout(
@@ -220,19 +272,38 @@ class CertificatePainter extends CustomPainter {
       );
       var painter = make(fontSize);
       final minimum = l.minSize * size.width / 1200;
-      while (painter.height > box.height && fontSize > minimum) {
+      while (l.autoFit && painter.height > box.height && fontSize > minimum) {
         painter.dispose();
         fontSize = math.max(minimum, fontSize * .94);
         painter = make(fontSize);
       }
       canvas.save();
-      canvas.clipRect(rect);
+      canvas.clipRect(rect, doAntiAlias: true);
       painter.paint(
         canvas,
         Offset(0, math.max(0, (box.height - painter.height) / 2)),
       );
       canvas.restore();
       painter.dispose();
+    } else if (l.type == 'watermark') {
+      paintWatermark(canvas, rect, l, size.width / 1200);
+    } else if (l.isCode && (l.type == 'barcode' || l.code.enabled)) {
+      paintCode(
+        canvas,
+        box.size,
+        l,
+        CodeService.resolve(l, project, row, index),
+        logo: images[l.code.logoPath],
+        label:
+            l.code.labelText.isEmpty
+                ? null
+                : Variables.resolve(
+                  l.code.labelText,
+                  row?.cells ?? {},
+                  index,
+                  project.name,
+                ),
+      );
     } else if (l.type == 'qr') {
       final text = Variables.resolve(
         l.text,
@@ -264,46 +335,41 @@ class CertificatePainter extends CustomPainter {
       );
       qr.paint(canvas, Size.square(math.min(box.width, box.height)));
     } else if (l.type == 'shape') {
-      if (l.text == 'circle') {
-        canvas.drawOval(rect, Paint()..color = color);
-      } else if (l.text == 'line') {
-        canvas.drawLine(
-          Offset(0, box.height / 2),
-          Offset(box.width, box.height / 2),
-          Paint()
-            ..color = color
-            ..strokeWidth = math.max(1, l.size * size.width / 1200),
-        );
-      } else {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(4)),
-          Paint()..color = color,
-        );
-      }
+      paintShape(
+        canvas,
+        rect,
+        l.text,
+        color,
+        math.max(1, l.size * size.width / 1200),
+      );
     } else {
       final path =
           l.column.isNotEmpty ? row?.cells[l.column] ?? l.path : l.path;
       final img = images[path];
       if (img != null) {
+        final source = Rect.fromLTWH(
+          l.crop[0] * img.width,
+          l.crop[1] * img.height,
+          l.crop[2] * img.width,
+          l.crop[3] * img.height,
+        );
         final fit = applyBoxFit(
           switch (l.fit) {
             'cover' => BoxFit.cover,
             'stretch' => BoxFit.fill,
             _ => BoxFit.contain,
           },
-          Size(img.width.toDouble(), img.height.toDouble()),
+          source.size,
           box.size,
         );
         canvas.save();
-        canvas.clipRect(rect);
+        canvas.clipRect(rect, doAntiAlias: true);
         canvas.drawImageRect(
           img,
-          Alignment.center.inscribe(
-            fit.source,
-            Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-          ),
+          Alignment.center.inscribe(fit.source, source),
           Alignment.center.inscribe(fit.destination, rect),
           Paint()
+            ..isAntiAlias = true
             ..filterQuality = FilterQuality.high
             ..colorFilter =
                 l.type == 'signature'
@@ -318,7 +384,8 @@ class CertificatePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(CertificatePainter oldDelegate) => true;
+  bool shouldRepaint(CertificatePainter oldDelegate) =>
+      fingerprint == null || oldDelegate.fingerprint != fingerprint;
 }
 
 class CertificateThumbnail extends StatefulWidget {
@@ -344,7 +411,7 @@ class _ThumbnailState extends State<CertificateThumbnail> {
     lastEdited = widget.project.edited;
     future = ImageCacheService.load(
       widget.project,
-      size: 600,
+      size: 1200,
       row: widget.row,
       index: widget.index,
     );
@@ -354,11 +421,12 @@ class _ThumbnailState extends State<CertificateThumbnail> {
   void didUpdateWidget(CertificateThumbnail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (lastEdited != widget.project.edited ||
-        oldWidget.row?.id != widget.row?.id) {
+        oldWidget.row?.id != widget.row?.id ||
+        oldWidget.index != widget.index) {
       lastEdited = widget.project.edited;
       future = ImageCacheService.load(
         widget.project,
-        size: 600,
+        size: 1200,
         row: widget.row,
         index: widget.index,
       );
@@ -366,19 +434,23 @@ class _ThumbnailState extends State<CertificateThumbnail> {
   }
 
   @override
-  Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: widget.project.ratio,
-    child: FutureBuilder<Map<String, ui.Image>>(
-      future: future,
-      builder:
-          (_, snap) => CustomPaint(
-            painter: CertificatePainter(
-              project: widget.project,
-              row: widget.row,
-              index: widget.index,
-              images: snap.data ?? {},
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: AspectRatio(
+      aspectRatio: widget.project.ratio,
+      child: FutureBuilder<Map<String, ui.Image>>(
+        future: future,
+        builder:
+            (_, snap) => CustomPaint(
+              painter: CertificatePainter(
+                project: widget.project,
+                row: widget.row,
+                index: widget.index,
+                images: snap.data ?? {},
+                fingerprint:
+                    '${widget.project.id}:${widget.project.edited.microsecondsSinceEpoch}:${widget.row?.id}:${widget.index}:${identityHashCode(snap.data)}',
+              ),
             ),
-          ),
+      ),
     ),
   );
 }

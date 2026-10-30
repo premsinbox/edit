@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../features/editor/project_flow_controller.dart';
+import '../../routes/app_routes.dart';
 import 'app_icon.dart';
-import '../theme/app_theme.dart';
+import '../utils/feedback.dart';
 
 class StepProgressBar extends StatelessWidget {
   const StepProgressBar({super.key});
@@ -12,109 +13,100 @@ class StepProgressBar extends StatelessWidget {
     return Obx(() {
       flow.revision.value;
       final p = flow.p;
+      final colors = Theme.of(context).colorScheme;
       if (flow.exporting.value) {
         return Column(
           children: [
-            LinearProgressIndicator(
-              value:
-                  flow.exportTotal.value == 0
-                      ? 0
-                      : flow.exportDone.value / flow.exportTotal.value,
-              minHeight: 2,
-            ),
             SizedBox(
-              height: 64,
+              height: 44,
               child: Row(
                 children: [
-                  const SizedBox(width: 16),
                   Expanded(
                     child: Text(
-                      'Exporting ${flow.exportDone.value} of ${flow.exportTotal.value}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
+                      flow.exportStage.value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ),
                   TextButton(
-                    onPressed: flow.cancelExport,
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    onPressed:
+                        flow.exportStage.value == 'Cancelling…'
+                            ? null
+                            : flow.cancelExport,
+                    child: const Text('Cancel'),
                   ),
-                  const SizedBox(width: 8),
                 ],
               ),
+            ),
+            LinearProgressIndicator(
+              value:
+                  flow.exportTotal.value == 0 ||
+                          flow.exportDone.value == flow.exportTotal.value
+                      ? null
+                      : flow.exportDone.value / flow.exportTotal.value,
+              minHeight: 2,
             ),
           ],
         );
       }
-
       return Column(
         children: [
-          LinearProgressIndicator(
-            value: (p.step + 1) / 5,
-            minHeight: 2,
-            backgroundColor: AppTheme.highlight,
-          ),
           SizedBox(
-            height: 64,
+            height: 44,
             child: Row(
               children: List.generate(
                 5,
                 (i) => Expanded(
-                  child: InkWell(
-                    onTap: i <= p.completed ? () => flow.go(i) : null,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                i == p.step
-                                    ? AppTheme.teal
-                                    : Colors.transparent,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child:
-                              i < p.step
-                                  ? const AppIcon(
-                                    'check',
-                                    size: 17,
-                                    color: AppTheme.teal,
-                                  )
-                                  : Text(
-                                    '${i + 1}',
-                                    style: TextStyle(
-                                      color:
-                                          i == p.step
-                                              ? Colors.white
-                                              : AppTheme.muted,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          ['Images', 'Data', 'Design', 'Preview', 'Export'][i],
-                          style: TextStyle(
-                            fontSize: 11,
-                            color:
-                                i == p.step
-                                    ? Theme.of(context).colorScheme.primary
-                                    : AppTheme.muted,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 5,
+                    ),
+                    child: Material(
+                      color:
+                          i == p.step
+                              ? colors.primary.withValues(alpha: .07)
+                              : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: i <= p.completed ? () => flow.go(i) : null,
+                        child: Center(
+                          child: Text(
+                            [
+                              p.isCodeGeneration ? 'Setup' : 'Images',
+                              'Data',
+                              'Design',
+                              'Preview',
+                              'Export',
+                            ][i],
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight:
+                                  i == p.step
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                              color:
+                                  i == p.step
+                                      ? colors.primary
+                                      : i <= p.completed
+                                      ? colors.onSurfaceVariant
+                                      : colors.outline,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          ),
+          LinearProgressIndicator(
+            value: (p.step + 1) / 5,
+            minHeight: 2,
+            backgroundColor: colors.surfaceContainerHighest,
           ),
         ],
       );
@@ -122,6 +114,7 @@ class StepProgressBar extends StatelessWidget {
   }
 }
 
+/// Workspace pages use a compact in-content progress header, without an AppBar.
 class FlowScaffold extends StatelessWidget {
   const FlowScaffold({
     super.key,
@@ -135,26 +128,48 @@ class FlowScaffold extends StatelessWidget {
   final Widget? bottom;
   final List<Widget>? actions;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      leading: IconButton(
-        icon: const AppIcon('back', color: Colors.white),
-        onPressed: () async {
-          await Get.find<ProjectFlowController>().flush();
-          Get.offAllNamed('/');
-        },
-      ),
-      title: Text(title),
-      actions: actions,
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(66),
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          child: const StepProgressBar(),
+  Widget build(BuildContext context) => Obx(
+    () => PopScope(
+      canPop: !Get.find<ProjectFlowController>().navigationLocked,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && Get.find<ProjectFlowController>().navigationLocked) {
+          notice('Finish or cancel the current export action before leaving.');
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Semantics(
+                label: title,
+                header: true,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Projects',
+                      onPressed:
+                          Get.find<ProjectFlowController>().navigationLocked
+                              ? null
+                              : () async {
+                                final flow = Get.find<ProjectFlowController>();
+                                await flow.flush();
+                                if (flow.hasUnsavedChanges) return;
+                                Get.offAllNamed(AppRoutes.dashboard);
+                              },
+                      icon: const AppIcon('back', size: 20),
+                    ),
+                    const Expanded(child: StepProgressBar()),
+                    ...?actions,
+                  ],
+                ),
+              ),
+              Expanded(child: body),
+              if (bottom != null) SafeArea(top: false, child: bottom!),
+            ],
+          ),
         ),
       ),
     ),
-    body: body,
-    bottomNavigationBar: bottom == null ? null : SafeArea(child: bottom!),
   );
 }

@@ -1,8 +1,9 @@
 abstract class AppRoutes {
-  static const dashboard = '/',
-      images = '/images',
-      data = '/data',
-      editor = '/editor',
-      preview = '/preview',
-      export = '/export';
+  static const splash = '/splash';
+  static const dashboard = '/dashboard';
+  static const images = '/images';
+  static const data = '/data';
+  static const editor = '/editor';
+  static const preview = '/preview';
+  static const export = '/export';
 }

@@ -612,7 +612,7 @@
               <li><strong>On-Device Processing:</strong> All spreadsheet parsing (CSV, TSV, XLSX), template variable substitution, canvas editing, and image/PDF rasterization execute locally in your device's memory isolate.</li>
               <li><strong>Zero Behavioral Tracking:</strong> We do not track your project names, recipient lists, personal data, device identifiers, or app usage habits. No analytics SDKs or advertising SDKs are embedded in the App.</li>
               <li><strong>Explicit User Permissions:</strong> Device hardware (such as the camera) is accessed only when you deliberately initiate an action (e.g., tapping "Camera" to take a photo of a template). We never access hardware or files silently in the background.</li>
-              <li><strong>Scoped File Access:</strong> The App uses standard OS system pickers (Android Photo Picker and Storage Access Framework / iOS Document Picker) to access only the specific files and images you select. Broad storage access is never requested.</li>
+              <li><strong>Scoped File Access:</strong> The App uses standard OS system pickers (Android Photo Picker and Storage Access Framework / iOS Document Picker) to access only the specific files and images you select. On Android 10 and newer, saving uses the system Downloads collection without broad storage access. Android 9 and earlier request write-storage permission only when you tap Save to Downloads.</li>
             </ul>
           </section>
 
@@ -648,6 +648,7 @@
             <ul>
               <li><strong>Project Files:</strong> Saved project metadata (layer positions, font styles, colors, crops, undo history) is stored locally in the App's private application storage sandbox.</li>
               <li><strong>Generated Output:</strong> When you tap &ldquo;Export&rdquo;, the App renders your designs into high-resolution PNG, JPG, or PDF files, or packages them into a ZIP archive. These files are saved locally on your device or passed to the standard operating system share sheet (<span class="code-pill">ACTION_SEND</span>) at your direction.</li>
+              <li><strong>Save:</strong> Save copies completed output into Android Downloads using MediaStore on Android 10 and newer. Android 9 and earlier request <span class="code-pill">WRITE_EXTERNAL_STORAGE</span> only after Save is tapped. On iOS, Save opens the system Files picker. No files are sent to our servers.</li>
               <li><strong>Data Flow:</strong> We have no access to your rendered certificates, generated images, or ZIP archives.</li>
             </ul>
 

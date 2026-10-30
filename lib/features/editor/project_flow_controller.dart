@@ -11,11 +11,15 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
   final project = Rxn<Project>();
   final revision = 0.obs, page = 0.obs;
   final pageOnly = false.obs;
+  final outputAction = false.obs;
+  bool get navigationLocked => exporting.value || outputAction.value;
   final exporting = false.obs, exportDone = 0.obs, exportTotal = 0.obs;
+  final exportStage = 'Preparing export…'.obs;
   void Function()? cancelExport;
   final selectedPages = <String>{}.obs;
   Timer? _timer;
   bool _dirty = false;
+  bool get hasUnsavedChanges => _dirty;
   Future<void> _writes = Future.value();
   final _undo = <String>[], _redo = <String>[];
   Project get p => project.value!;
@@ -54,7 +58,9 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
     if (history) {
       snapshot();
     }
+    final recipientId = recipient?.id;
     edit();
+    _reconcileRecipients(recipientId);
     touched();
   }
 
@@ -73,13 +79,15 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
     }
     final value = Project.fromJson(p.toJson());
     _dirty = false;
-    _writes = _writes.catchError((_) {}).then((_) => repository.save(value));
-    return _writes.catchError((Object e) {
+    _writes = _writes.then((_) => repository.save(value)).catchError((
+      Object e,
+    ) {
       if (project.value?.id == value.id) {
         _dirty = true;
       }
       notice('Could not save: $e');
     });
+    return _writes;
   }
 
   void undo() {
@@ -87,8 +95,7 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
       return;
     }
     _redo.add(jsonEncode(p.toJson()));
-    project.value = Project.fromJson(jsonDecode(_undo.removeLast()));
-    touched();
+    _restore(_undo.removeLast());
   }
 
   void redo() {
@@ -96,15 +103,43 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
       return;
     }
     _undo.add(jsonEncode(p.toJson()));
-    project.value = Project.fromJson(jsonDecode(_redo.removeLast()));
+    _restore(_redo.removeLast());
+  }
+
+  void _reconcileRecipients(String? current) {
+    final rows = p.activeRows;
+    final ids = rows.map((row) => row.id).toSet();
+    selectedPages.removeWhere((id) => !ids.contains(id));
+    final index = rows.indexWhere((row) => row.id == current);
+    page.value =
+        rows.isEmpty
+            ? 0
+            : index >= 0
+            ? index
+            : page.value.clamp(0, rows.length - 1);
+    if (rows.isEmpty) pageOnly.value = false;
+  }
+
+  void _restore(String source) {
+    final step = p.step, completed = p.completed, current = recipient?.id;
+    final restored = Project.fromJson(jsonDecode(source));
+    // History restores document content, while navigation stays on this screen.
+    restored.step = step;
+    restored.completed = completed;
+    project.value = restored;
+    _reconcileRecipients(current);
     touched();
   }
 
-  void go(int step) {
+  void go(int step, {Object? arguments}) {
+    if (step < 0 || step > 4 || navigationLocked) return;
     p.step = step;
     p.completed = step > p.completed ? step : p.completed;
     touched();
-    Get.offNamed(['/images', '/data', '/editor', '/preview', '/export'][step]);
+    Get.offNamed(
+      ['/images', '/data', '/editor', '/preview', '/export'][step],
+      arguments: arguments,
+    );
   }
 
   void saveLayer(LayerModel layer, {bool history = true}) =>

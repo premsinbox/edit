@@ -1,84 +1,191 @@
 import 'dart:io';
+import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:printing/printing.dart';
+import '../../data/services/export_share_service.dart';
+import '../../data/services/download_service.dart';
 import '../../data/services/export_service.dart';
+import '../../data/services/app_settings.dart';
+import '../../data/services/print_service.dart';
+import '../../data/services/export_worker.dart';
+import '../../core/widgets/app_sheet.dart';
+import 'package:flutter/material.dart'
+    show Column, ListTile, Text, MainAxisSize;
 import '../../domain/entities/project.dart';
 import '../../core/utils/feedback.dart';
 import '../editor/project_flow_controller.dart';
 
 class ExportController extends GetxController {
+  ExportController({ExportShareService? sharingService})
+    : sharingService = sharingService ?? ExportShareService();
+  final ExportShareService sharingService;
+  final sharing = false.obs;
+  final shareTargets = <ExportShareTarget>[].obs;
+  late Worker _outputs;
+
   final flow = Get.find<ProjectFlowController>();
   final settings = ExportSettings();
   final service = ExportService();
   final busy = false.obs, done = 0.obs, total = 0.obs, revision = 0.obs;
   final result = Rxn<ExportResult>();
+  final saving = false.obs, saved = false.obs;
+  final cancelling = false.obs;
+  final printing = false.obs;
+  CodeLayout? historyLayout;
+  double? historyPrintWidthMm, historyPrintHeightMm;
+  late Worker _selection;
+  int get selectedCount =>
+      flow.p.activeRows.where((r) => flow.selectedPages.contains(r.id)).length;
+  int get pageCount =>
+      settings.selected ? selectedCount : flow.p.activeRows.length;
   @override
   void onInit() {
     super.onInit();
-    settings.selected = flow.selectedPages.isNotEmpty;
-    settings.filename =
-        flow.p.headers.contains('Name')
-            ? '{project}_{Name}_{#}'
-            : flow.p.headers.isNotEmpty
-            ? '{project}_{${flow.p.headers.first}}_{#}'
-            : '{project}_{#}';
+    settings.selected = selectedCount > 0;
+    if (flow.p.isCodeGeneration || flow.p.codeLayout.customCertificate) {
+      settings.dpi = flow.p.codeLayout.dpi;
+    }
+    if (!flow.p.isCodeGeneration && flow.p.codeLayout.customCertificate) {
+      settings.customSize = true;
+      settings.customWidth = flow.p.codeLayout.width;
+      settings.customHeight = flow.p.codeLayout.height;
+      settings.unit = flow.p.codeLayout.unit;
+    }
+    _outputs = ever(result, (_) {
+      saved.value = false;
+      refreshShareTargets();
+    });
+    _selection = ever(flow.selectedPages, (_) {
+      revision.value++;
+    });
+    final args = Get.arguments;
+    if (args is Map && args['exportHistory'] is Map) {
+      openHistory(Map<String, dynamic>.from(args['exportHistory']));
+    }
+  }
+
+  void openHistory(Map<String, dynamic> entry) {
+    historyLayout =
+        entry['layout'] is Map
+            ? CodeLayout.fromJson(Map<String, dynamic>.from(entry['layout']))
+            : null;
+    historyPrintWidthMm = (entry['printWidthMm'] as num?)?.toDouble();
+    historyPrintHeightMm = (entry['printHeightMm'] as num?)?.toDouble();
+    settings.format = entry['format'] ?? 'pdf';
+    result.value = ExportResult(
+      List<String>.from(entry['files'] ?? []),
+      {},
+      entry['directory'] ?? '',
+      pageFiles: List<String>.from(entry['pageFiles'] ?? []),
+    );
   }
 
   void change(void Function() edit) {
     edit();
+    if (!flow.p.isCodeGeneration) {
+      final layout = flow.p.codeLayout;
+      if (layout.customCertificate != settings.customSize ||
+          (settings.customSize &&
+              (layout.width != settings.customWidth ||
+                  layout.height != settings.customHeight ||
+                  layout.unit != settings.unit ||
+                  layout.dpi != settings.dpi))) {
+        flow.change(() {
+          layout.customCertificate = settings.customSize;
+          if (settings.customSize) {
+            layout.width = settings.customWidth;
+            layout.height = settings.customHeight;
+            layout.unit = settings.unit;
+            layout.dpi = settings.dpi;
+          }
+        });
+      }
+    }
     revision.value++;
   }
 
   Future<void> run({bool retry = false}) async {
-    if (busy.value) {
+    if (busy.value || flow.navigationLocked || saving.value || sharing.value) {
       return;
     }
     final previous = result.value;
-    final snapshot = Project.fromJson(flow.p.toJson());
-    final rows =
-        snapshot.activeRows
-            .where(
-              (r) =>
-                  retry
-                      ? (previous?.failed.containsKey(r.id) ?? false)
-                      : !settings.selected || flow.selectedPages.contains(r.id),
-            )
-            .toList();
-    if (rows.isEmpty) {
-      notice('Select at least one recipient');
-      return;
-    }
+    // Show the busy state before cloning a potentially large spreadsheet.
     busy.value = true;
+    cancelling.value = false;
+    saved.value = false;
     flow.exporting.value = true;
-    flow.exportDone.value = 0;
-    flow.exportTotal.value = rows.length;
-    flow.cancelExport = () => service.cancelled = true;
-    done.value = 0;
-    total.value = rows.length;
+    flow.exportStage.value = 'Preparing export…';
+    flow.cancelExport = cancel;
+    done.value = flow.exportDone.value = 0;
+    total.value = flow.exportTotal.value = 0;
     try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (cancelling.value || isClosed) return;
+      final snapshot = Project.fromJson(flow.p.toJson());
+      final rows =
+          snapshot.activeRows
+              .where(
+                (r) =>
+                    retry
+                        ? (previous?.failed.containsKey(r.id) ?? false)
+                        : !settings.selected ||
+                            flow.selectedPages.contains(r.id),
+              )
+              .toList();
+      if (rows.isEmpty) {
+        notice('Select at least one recipient');
+        return;
+      }
+      total.value = flow.exportTotal.value = rows.length;
       await flow.flush();
+      if (cancelling.value || isClosed) return;
       result.value = await service.run(
         snapshot,
         rows,
         settings,
-        flow.repository.root,
+        Get.isRegistered<AppSettings>() &&
+                Get.find<AppSettings>().exportPath.isNotEmpty
+            ? Directory(Get.find<AppSettings>().exportPath.value)
+            : flow.repository.root,
         (n, t) {
           done.value = n;
           flow.exportDone.value = n;
           total.value = t;
           flow.exportTotal.value = t;
         },
+        onStage: (stage) {
+          if (!cancelling.value) flow.exportStage.value = stage;
+        },
       );
       if (retry && previous != null && result.value != null) {
         final current = result.value!;
-        result.value = ExportResult(
-          [...previous.files, ...current.files],
-          current.failed,
-          current.directory,
-          cancelled: current.cancelled,
-          warning: current.warning,
-        );
+        result.value = ExportResult.mergeRetry(previous, current);
+      }
+      final output = result.value;
+      if (output != null && output.files.isNotEmpty) {
+        flow.change(() {
+          flow.p.generationHistory.insert(0, {
+            'created': DateTime.now().toIso8601String(),
+            'format': settings.format,
+            'count': output.completedRows.length,
+            'files': output.files,
+            'pageFiles': output.pageFiles,
+            'directory': output.directory,
+            'layout': snapshot.codeLayout.toJson(),
+            'printWidthMm':
+                snapshot.isCodeGeneration
+                    ? snapshot.codeLayout.pageWidth
+                    : ExportDimensions.inches(snapshot, settings).$1 * 25.4,
+            'printHeightMm':
+                snapshot.isCodeGeneration
+                    ? snapshot.codeLayout.pageHeight
+                    : ExportDimensions.inches(snapshot, settings).$2 * 25.4,
+          });
+          if (flow.p.generationHistory.length > 20) {
+            flow.p.generationHistory.removeLast();
+          }
+        }, history: false);
+        await flow.flush();
       }
     } catch (e) {
       notice('Export failed: $e');
@@ -89,32 +196,161 @@ class ExportController extends GetxController {
     }
   }
 
-  Future<void> share() async {
-    final files = result.value?.files ?? [];
-    if (files.isEmpty) {
-      return;
-    }
-    try {
-      await SharePlus.instance.share(
-        ShareParams(files: files.map(XFile.new).toList()),
-      );
-    } catch (e) {
-      notice('Could not share: $e');
+  void cancel() {
+    if (!busy.value || cancelling.value) return;
+    cancelling.value = true;
+    flow.exportStage.value = 'Cancelling…';
+    service.cancelled = true;
+  }
+
+  Future<void> refreshShareTargets() async {
+    final output = result.value;
+    shareTargets.clear();
+    if (output == null || output.files.isEmpty) return;
+    final targets = await sharingService.targets(output.files);
+    if (!isClosed && identical(result.value, output)) {
+      shareTargets.assignAll(targets);
     }
   }
 
-  Future<void> printPdf() async {
-    final files =
-        result.value?.files.where((p) => p.endsWith('.pdf')).toList() ?? [];
-    if (files.isEmpty) {
-      notice('Turn ZIP off and export PDF to print');
+  void exportAgain() {
+    if (busy.value || saving.value || sharing.value || printing.value) return;
+    result.value = null;
+    historyLayout = null;
+    historyPrintWidthMm = null;
+    historyPrintHeightMm = null;
+  }
+
+  Future<void> share({ExportShareTarget? target, Rect? origin}) async {
+    final files = result.value?.files ?? [];
+    if (files.isEmpty ||
+        busy.value ||
+        saving.value ||
+        sharing.value ||
+        printing.value) {
       return;
     }
-    await Printing.layoutPdf(onLayout: (_) => File(files.first).readAsBytes());
+    sharing.value = true;
+    flow.outputAction.value = true;
+    try {
+      await sharingService.share(files, target: target, origin: origin);
+    } catch (e) {
+      await refreshShareTargets();
+      notice(
+        e is FileSystemException
+            ? e.message
+            : e is PlatformException
+            ? e.message ??
+                'Sharing is unavailable. Choose another app with Share.'
+            : 'Could not open sharing. Choose another app with Share.',
+      );
+    } finally {
+      sharing.value = false;
+      flow.outputAction.value = false;
+    }
+  }
+
+  Future<void> save() async {
+    final files = result.value?.files ?? [];
+    if (files.isEmpty ||
+        busy.value ||
+        saving.value ||
+        sharing.value ||
+        saved.value ||
+        printing.value) {
+      return;
+    }
+    saving.value = true;
+    flow.outputAction.value = true;
+    try {
+      await sharingService.validate(files);
+      await DownloadService().save(files);
+      saved.value = true;
+      notice(Platform.isIOS ? 'Saved to Files' : 'Saved to Downloads');
+    } catch (e) {
+      notice('Could not save: $e');
+    } finally {
+      saving.value = false;
+      flow.outputAction.value = false;
+    }
+  }
+
+  Future<void> printOutput() async {
+    final output = result.value;
+    if (output == null ||
+        flow.navigationLocked ||
+        busy.value ||
+        printing.value) {
+      return;
+    }
+    printing.value = true;
+    flow.outputAction.value = true;
+    final worker = ExportWorker();
+    try {
+      var paths =
+          output.pageFiles.isNotEmpty
+              ? List<String>.of(output.pageFiles)
+              : output.files.where((p) => !p.endsWith('.zip')).toList();
+      if (paths.isEmpty) {
+        throw const FileSystemException(
+          'Open a recent generation or export a PDF for printing.',
+        );
+      }
+      final pdfs = paths.where((p) => p.endsWith('.pdf')).toList();
+      String? path;
+      if (pdfs.length > 1) {
+        path = await showAppSheet<String>(
+          'Choose a PDF to print',
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final file in pdfs)
+                ListTile(
+                  title: Text(file.split('/').last),
+                  onTap: () => Get.back(result: file),
+                ),
+            ],
+          ),
+        );
+        if (path == null) return;
+      } else if (pdfs.isNotEmpty) {
+        path = pdfs.first;
+      } else {
+        path = '${output.directory}/print-preview.pdf';
+        final physical = ExportDimensions.inches(flow.p, settings);
+        await worker.run('pdf', {
+          'paths': paths,
+          'path': path,
+          'width': physical.$1 * 72,
+          'height': physical.$2 * 72,
+          if (flow.p.isCodeGeneration)
+            'layout': (historyLayout ?? flow.p.codeLayout).toJson(),
+        });
+      }
+      final layout = historyLayout ?? flow.p.codeLayout,
+          physical = ExportDimensions.inches(flow.p, settings);
+      await PrintService().printPdf(
+        path,
+        widthMm:
+            historyPrintWidthMm ??
+            (flow.p.isCodeGeneration ? layout.pageWidth : physical.$1 * 25.4),
+        heightMm:
+            historyPrintHeightMm ??
+            (flow.p.isCodeGeneration ? layout.pageHeight : physical.$2 * 25.4),
+      );
+    } catch (e) {
+      notice('Could not print: $e');
+    } finally {
+      await worker.dispose();
+      printing.value = false;
+      flow.outputAction.value = false;
+    }
   }
 
   @override
   void onClose() {
+    _selection.dispose();
+    _outputs.dispose();
     service.cancelled = true;
     super.onClose();
   }

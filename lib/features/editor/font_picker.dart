@@ -1,12 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:path/path.dart' as p;
 import '../../core/utils/font_catalog.dart';
 import '../../core/utils/feedback.dart';
 import '../../core/utils/variables.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/option_pill.dart';
 import 'editor_controller.dart';
 
 class FontPicker extends StatefulWidget {
@@ -18,6 +17,7 @@ class FontPicker extends StatefulWidget {
 
 class _FontPickerState extends State<FontPicker> {
   String query = '', category = 'All';
+  bool importing = false;
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -31,12 +31,7 @@ class _FontPickerState extends State<FontPicker> {
             .toList();
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 12,
-        ),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: SizedBox(
           height: MediaQuery.sizeOf(context).height * .76,
           child: ListView(
@@ -50,37 +45,43 @@ class _FontPickerState extends State<FontPicker> {
                   const Spacer(),
                   IconButton(
                     tooltip: 'Import free or licensed font',
-                    onPressed: () async {
-                      try {
-                        final file = await FilePicker.platform.pickFiles(
-                          type: FileType.custom,
-                          allowedExtensions: ['ttf', 'otf'],
-                        );
-                        if (file?.files.single.path == null) {
-                          return;
-                        }
-                        final source = file!.files.single.path!;
-                        final destination = p.join(
-                          (await FontCatalog.fontDirectory()).path,
-                          p.basename(source),
-                        );
-                        await File(source).copy(destination);
-                        await FontCatalog.register(destination);
-                        setState(() {});
-                      } catch (e) {
-                        notice('Could not load font: $e');
-                      }
-                    },
+                    onPressed:
+                        importing
+                            ? null
+                            : () async {
+                              setState(() => importing = true);
+                              try {
+                                final file = await FilePicker.platform
+                                    .pickFiles(
+                                      type: FileType.custom,
+                                      allowedExtensions: ['ttf', 'otf'],
+                                    );
+                                if (!mounted ||
+                                    file?.files.single.path == null) {
+                                  return;
+                                }
+                                await FontCatalog.importFont(
+                                  file!.files.single.path!,
+                                );
+                                if (mounted) setState(() {});
+                              } catch (e) {
+                                notice('Could not load font: $e');
+                              } finally {
+                                if (mounted) setState(() => importing = false);
+                              }
+                            },
                     icon: const AppIcon('add'),
                   ),
                   IconButton(
                     onPressed: () => Get.back(),
-                    icon: const AppIcon('check'),
+                    tooltip: 'Close fonts',
+                    icon: const AppIcon('close'),
                   ),
                 ],
               ),
               Obx(() {
-                final l = c.selectedLayer.value!;
+                final l = c.selectedLayer.value;
+                if (l == null) return const SizedBox.shrink();
                 return ListTile(
                   title: Text(
                     Variables.resolve(
@@ -124,10 +125,11 @@ class _FontPickerState extends State<FontPicker> {
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(cat),
+                        child: OptionPill(
+                          label: cat,
                           selected: category == cat,
-                          onSelected: (_) => setState(() => category = cat),
+                          onTap: () => setState(() => category = cat),
+                          compact: true,
                         ),
                       ),
                   ],
@@ -142,10 +144,12 @@ class _FontPickerState extends State<FontPicker> {
                       style: TextStyle(fontFamily: name, fontSize: 22),
                     ),
                     subtitle: Text(FontCatalog.category(name)),
-                    trailing:
-                        c.selectedLayer.value?.font == name
-                            ? const AppIcon('check')
-                            : null,
+                    selected: c.selectedLayer.value?.font == name,
+                    selectedTileColor:
+                        Theme.of(context).colorScheme.primaryContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
             ],
@@ -154,4 +158,16 @@ class _FontPickerState extends State<FontPicker> {
       ),
     );
   }
+}
+
+void openFontSheet(EditorController c) {
+  Get.bottomSheet(
+    FontPicker(controller: c),
+    isScrollControlled: true,
+    persistent: false,
+    backgroundColor: Get.theme.colorScheme.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+  );
 }

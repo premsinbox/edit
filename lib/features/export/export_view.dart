@@ -3,18 +3,67 @@ import 'package:get/get.dart';
 import 'export_controller.dart';
 import '../../core/widgets/flow_scaffold.dart';
 import '../../core/widgets/app_icon.dart';
-import '../../core/theme/app_theme.dart';
+import '../../core/widgets/option_pill.dart';
+import 'page_picker.dart';
+import 'output_options.dart';
+import '../preview/generation_history.dart';
+import '../../data/services/export_share_service.dart';
+import '../../core/widgets/app_sheet.dart';
+import '../../core/utils/output_names.dart';
+import '../../data/services/export_service.dart';
 
 class ExportView extends GetView<ExportController> {
   const ExportView({super.key});
+  String _failure(ExportController c, MapEntry<String, String> entry) =>
+      '${c.flow.p.rows.where((r) => r.id == entry.key).firstOrNull?.cells.values.firstOrNull ?? 'Page'}: ${entry.value}';
+  Future<void> choosePages() async {
+    final ids = await openPagePicker(
+      controller.flow.p.activeRows,
+      controller.flow.selectedPages.toSet(),
+    );
+    if (ids == null || controller.isClosed) return;
+    controller.flow.selectedPages.assignAll(ids);
+    controller.change(() => controller.settings.selected = true);
+  }
+
+  Widget section(BuildContext context, String title, List<Widget> children) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 14),
+            ...children,
+          ],
+        ),
+      );
   @override
   Widget build(BuildContext context) => FlowScaffold(
     title: 'Export your images',
+    actions: [
+      IconButton(
+        tooltip: 'Generation history',
+        onPressed: () => openGenerationHistory(controller.flow),
+        icon: const AppIcon('history'),
+      ),
+    ],
     body: Obx(() {
       controller.revision.value;
-      final s = controller.settings;
-      final result = controller.result.value;
-      if (controller.busy.value) {
+      controller.flow.revision.value;
+      final c = controller,
+          s = c.settings,
+          result = c.result.value,
+          colors = Theme.of(context).colorScheme;
+      if (c.busy.value) {
         return Center(
           child: SingleChildScrollView(
             child: Padding(
@@ -22,23 +71,27 @@ class ExportView extends GetView<ExportController> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AppIcon('download', size: 56, color: AppTheme.teal),
-                  const SizedBox(height: 24),
+                  const AppIcon('download', size: 48),
+                  const SizedBox(height: 20),
                   Text(
-                    'Exporting ${controller.done.value} of ${controller.total.value}',
+                    'Creating ${c.done.value} of ${c.total.value}',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
+                  Text(c.flow.exportStage.value, textAlign: TextAlign.center),
+                  const SizedBox(height: 20),
                   LinearProgressIndicator(
                     value:
-                        controller.total.value == 0
-                            ? 0
-                            : controller.done.value / controller.total.value,
+                        c.total.value == 0 || c.done.value == c.total.value
+                            ? null
+                            : c.done.value / c.total.value,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   TextButton(
-                    onPressed: () => controller.service.cancelled = true,
-                    child: const Text('Cancel export'),
+                    onPressed: c.cancelling.value ? null : c.cancel,
+                    child: Text(
+                      c.cancelling.value ? 'Cancelling…' : 'Cancel export',
+                    ),
                   ),
                 ],
               ),
@@ -46,202 +99,411 @@ class ExportView extends GetView<ExportController> {
           ),
         );
       }
-      return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (result != null) ...[
-            if (result.warning != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  result.warning!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+      if (result != null) {
+        final available = result.files.isNotEmpty;
+        final working = c.saving.value || c.sharing.value || c.printing.value;
+        final formats = result.files
+            .map((f) => f.split('.').last.toUpperCase())
+            .toSet()
+            .join(' / ');
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+          children: [
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color:
+                      available
+                          ? colors.primary.withValues(alpha: .1)
+                          : colors.surfaceContainerLow,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: AppIcon(
+                    result.cancelled
+                        ? 'close'
+                        : available
+                        ? 'check'
+                        : 'warning',
+                    size: 28,
+                    color: available ? colors.primary : colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.highlight,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    result.cancelled
-                        ? 'Export cancelled'
-                        : '${result.files.length} output file${result.files.length == 1 ? '' : 's'} ready',
-                    style: const TextStyle(
-                      color: AppTheme.ink,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              result.cancelled
+                  ? 'Export cancelled'
+                  : available
+                  ? 'Output files ready'
+                  : 'Some pages need attention',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              available
+                  ? '${result.files.length} file${result.files.length == 1 ? '' : 's'} · $formats'
+                  : 'Review the details below and try again.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 28),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed:
+                        !available || working || c.saved.value ? null : c.save,
+                    icon: AppIcon(
+                      c.saved.value ? 'check' : 'download',
+                      size: 18,
+                    ),
+                    label: Text(
+                      c.saving.value
+                          ? 'Saving…'
+                          : c.saved.value
+                          ? 'Saved'
+                          : 'Save',
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  SelectableText(
-                    result.directory,
-                    style: const TextStyle(color: AppTheme.ink, fontSize: 11),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Builder(
+                    builder:
+                        (buttonContext) => OutlinedButton.icon(
+                          onPressed:
+                              !available || working
+                                  ? null
+                                  : () {
+                                    final box =
+                                        buttonContext.findRenderObject()
+                                            as RenderBox?;
+                                    c.share(
+                                      origin:
+                                          box == null
+                                              ? null
+                                              : box.localToGlobal(Offset.zero) &
+                                                  box.size,
+                                    );
+                                  },
+                          icon: const AppIcon('share', size: 18),
+                          label: Text(c.sharing.value ? 'Opening…' : 'Share'),
+                        ),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    children: [
-                      FilledButton(
-                        onPressed:
-                            result.files.isEmpty ? null : controller.share,
-                        child: const Text('Share / Save'),
+                ),
+              ],
+            ),
+            if (available && c.flow.p.isCodeGeneration)
+              TextButton.icon(
+                onPressed: working ? null : c.printOutput,
+                icon: const AppIcon('print'),
+                label: Text(c.printing.value ? 'Preparing print…' : 'Print'),
+              ),
+            if (available && c.shareTargets.isNotEmpty) ...[
+              const SizedBox(height: 28),
+              Text('Share to', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final target in c.shareTargets)
+                    _ShareShortcut(
+                      target: target,
+                      onTap: working ? null : () => c.share(target: target),
+                    ),
+                ],
+              ),
+            ],
+            if (result.warning != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 20),
+                child: Text(
+                  result.warning!,
+                  style: TextStyle(color: colors.error),
+                ),
+              ),
+            if (result.failed.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text(
+                '${result.failed.length} pages could not be created',
+                style: TextStyle(color: colors.error),
+              ),
+              for (final entry in result.failed.entries.take(3))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _failure(c, entry),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              if (result.failed.length > 3)
+                TextButton(
+                  onPressed:
+                      () => showAppSheet(
+                        'Export details',
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final entry in result.failed.entries)
+                              ListTile(title: Text(_failure(c, entry))),
+                          ],
+                        ),
                       ),
-                      TextButton(
-                        onPressed: controller.printPdf,
-                        child: const Text('Print PDF'),
-                      ),
-                    ],
+                  child: const Text('View all details'),
+                ),
+              TextButton(
+                onPressed: working ? null : () => c.run(retry: true),
+                child: const Text('Retry failed pages'),
+              ),
+            ],
+            const SizedBox(height: 20),
+            TextButton(
+              onPressed: working ? null : c.exportAgain,
+              child: const Text('Export again'),
+            ),
+          ],
+        );
+      }
+      final pixels = ExportDimensions.pixels(c.flow.p, s);
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          Text(
+            'Export',
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${c.pageCount} pages ready to create',
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+          const SizedBox(height: 20),
+          section(context, 'File format', [
+            Wrap(
+              spacing: 4,
+              runSpacing: 10,
+              children: [
+                for (final e
+                    in {
+                      'png': 'PNG',
+                      'svg': 'SVG · vector',
+                      'jpg': 'JPG',
+                      'pdf': 'PDF · combined',
+                      'pdf-single': 'PDF · per page',
+                    }.entries)
+                  OptionPill(
+                    label: e.value,
+                    selected: s.format == e.key,
+                    onTap: () => c.change(() => s.format = e.key),
+                    compact: true,
+                  ),
+              ],
+            ),
+            if (s.format == 'jpg') ...[
+              const SizedBox(height: 16),
+              Text('Image quality · ${s.quality}%'),
+              Slider(
+                value: s.quality.toDouble(),
+                min: 60,
+                max: 100,
+                onChanged: (v) => c.change(() => s.quality = v.round()),
+              ),
+            ],
+          ]),
+          section(context, 'Pages', [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Only selected pages'),
+              subtitle: Text(
+                '${c.selectedCount} selected · ${c.flow.p.activeRows.length} total',
+              ),
+              value: s.selected,
+              onChanged: (v) {
+                if (v && c.selectedCount == 0) {
+                  choosePages();
+                } else {
+                  c.change(() => s.selected = v);
+                }
+              },
+            ),
+            TextButton.icon(
+              onPressed: choosePages,
+              icon: const AppIcon('image', size: 18),
+              label: const Text('Choose pages'),
+            ),
+          ]),
+          if (c.flow.p.isCodeGeneration)
+            section(context, 'Production output', [
+              OutputOptions(controller: c),
+            ])
+          else
+            section(context, 'Size & clarity', [
+              DropdownButtonFormField<String>(
+                icon: const AppIcon('down', size: 18),
+                key: ValueKey(s.paper),
+                initialValue: s.paper,
+                decoration: const InputDecoration(labelText: 'Print size'),
+                isExpanded: true,
+                items: [
+                  for (final value in [
+                    'Original',
+                    'A4 landscape',
+                    'A4 portrait',
+                    'Letter',
+                  ])
+                    DropdownMenuItem(value: value, child: Text(value)),
+                ],
+                onChanged: (v) => c.change(() => s.paper = v!),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 4,
+                runSpacing: 8,
+                children: [
+                  for (final dpi in [150, 300, 600])
+                    OptionPill(
+                      label: '$dpi DPI',
+                      selected: s.longEdge == 0 && s.dpi == dpi,
+                      onTap:
+                          () => c.change(() {
+                            s.dpi = dpi;
+                            s.longEdge = 0;
+                          }),
+                      compact: true,
+                    ),
+                  OptionPill(
+                    label: '4K',
+                    selected: s.longEdge == 3840,
+                    onTap: () => c.change(() => s.longEdge = 3840),
+                    compact: true,
                   ),
                 ],
               ),
-            ),
-            if (result.failed.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                '${result.failed.length} pages failed',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              for (final entry in result.failed.entries)
-                Text(
-                  '${controller.flow.p.rows.where((r) => r.id == entry.key).firstOrNull?.cells.values.firstOrNull ?? entry.key}: ${entry.value}',
-                  style: const TextStyle(fontSize: 12),
+                '${pixels.$1} × ${pixels.$2} px',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: colors.primary,
                 ),
-              TextButton(
-                onPressed: () => controller.run(retry: true),
-                child: const Text('Retry failed'),
               ),
-            ],
-            const SizedBox(height: 24),
-          ],
-          Text(
-            'Choose a format',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry
-                  in {
-                    'pdf': 'PDF · combined',
-                    'pdf-single': 'PDF · per recipient',
-                    'jpg': 'JPG',
-                    'png': 'PNG',
-                  }.entries)
-                ChoiceChip(
-                  label: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(entry.value),
-                  ),
-                  selected: s.format == entry.key,
-                  onSelected:
-                      (_) => controller.change(() => s.format = entry.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Only selected pages'),
-            subtitle: Text('${controller.flow.selectedPages.length} selected'),
-            value: s.selected,
-            onChanged: (v) => controller.change(() => s.selected = v),
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: s.paper,
-            decoration: const InputDecoration(labelText: 'Print size'),
-            items:
-                ['Original', 'A4 landscape', 'A4 portrait', 'Letter']
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
-                    .toList(),
-            onChanged: (v) => controller.change(() => s.paper = v!),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            initialValue: s.dpi,
-            decoration: const InputDecoration(labelText: 'Resolution (DPI)'),
-            items:
-                [150, 300, 600]
-                    .map(
-                      (v) => DropdownMenuItem(value: v, child: Text('$v DPI')),
-                    )
-                    .toList(),
-            onChanged: (v) => controller.change(() => s.dpi = v!),
-          ),
-          if (s.format == 'jpg') ...[
-            const SizedBox(height: 12),
-            Text('JPG quality: ${s.quality}%'),
-            Slider(
-              value: s.quality.toDouble(),
-              min: 30,
-              max: 100,
-              onChanged: (v) => controller.change(() => s.quality = v.round()),
+              const SizedBox(height: 4),
+              Text(
+                s.longEdge > 0
+                    ? '4K uses a 3840 px longest edge.'
+                    : 'Higher DPI gives more detail for printing.',
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+            ]),
+          if (!c.flow.p.isCodeGeneration)
+            section(context, 'Custom size & code checks', [
+              OutputOptions(controller: c),
+            ]),
+          section(context, 'Files', [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const AppIcon('file'),
+              title: Text(OutputNames.base(c.flow.p)),
+              subtitle: const Text('Uses the filenames set in Preview'),
             ),
-          ],
-          const SizedBox(height: 16),
-          TextFormField(
-            initialValue: s.filename,
-            decoration: const InputDecoration(
-              labelText: 'Filename pattern',
-              helperText: 'Use {project}, {Name}, {#} or any column',
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Bundle in a ZIP'),
+              value: s.zip,
+              onChanged: (v) => c.change(() => s.zip = v),
             ),
-            onChanged: (v) => s.filename = v,
-          ),
-          if (controller.flow.p.sourceName.isNotEmpty)
-            TextButton(
-              onPressed:
-                  () => controller.change(
-                    () =>
-                        s.filename =
-                            '${controller.flow.p.sourceName.replaceFirst(RegExp(r"\.[^.]+$"), "")}_{#}',
-                  ),
-              child: const Text('Use spreadsheet filename'),
-            ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Bundle files in a ZIP'),
-            value: s.zip,
-            onChanged: (v) => controller.change(() => s.zip = v),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Combined PDFs are split into volumes of 150 pages.',
-            style: TextStyle(color: AppTheme.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () => controller.run(),
-            child: const Text('Generate files'),
-          ),
+            if (s.format == 'pdf')
+              Text(
+                'Large PDFs split into smaller volumes for smoother exports.',
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+          ]),
         ],
       );
     }),
-    bottom: Obx(
-      () =>
-          controller.busy.value
-              ? Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Exporting ${controller.done.value} of ${controller.total.value}',
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => controller.service.cancelled = true,
-                      child: const Text('Cancel'),
-                    ),
-                  ],
+    bottom: Obx(() {
+      controller.revision.value;
+      controller.flow.revision.value;
+      return controller.busy.value || controller.result.value != null
+          ? const SizedBox.shrink()
+          : Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed:
+                    controller.pageCount == 0 ||
+                            controller.flow.p.isCodeGeneration &&
+                                controller.flow.p.codeLayout.error != null ||
+                            controller.settings.customSize &&
+                                (controller.settings.customWidth <= 0 ||
+                                    controller.settings.customHeight <= 0)
+                        ? null
+                        : () => controller.run(),
+                child: Text('Create ${controller.pageCount} pages'),
+              ),
+            ),
+          );
+    }),
+  );
+}
+
+class _ShareShortcut extends StatelessWidget {
+  const _ShareShortcut({required this.target, required this.onTap});
+  final ExportShareTarget target;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 76,
+    child: Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: 'Share to ${target.label}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              children: [
+                Opacity(
+                  opacity: onTap == null ? .4 : 1,
+                  child:
+                      target.icon == null
+                          ? const AppIcon('share', size: 36)
+                          : Image.memory(
+                            target.icon!,
+                            width: 36,
+                            height: 36,
+                            filterQuality: FilterQuality.high,
+                            errorBuilder:
+                                (_, __, ___) =>
+                                    const AppIcon('share', size: 36),
+                          ),
                 ),
-              )
-              : const SizedBox.shrink(),
+                const SizedBox(height: 8),
+                Text(
+                  target.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }
