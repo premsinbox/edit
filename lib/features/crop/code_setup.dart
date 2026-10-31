@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../domain/entities/project.dart';
-import '../../core/widgets/option_pill.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../data/services/code_service.dart';
 import '../editor/project_flow_controller.dart';
 import '../editor/code_style_sheet.dart';
+import '../export/code_layout_controls.dart';
+import '../preview/generation_history.dart';
 
 class CodeSetup extends StatefulWidget {
   const CodeSetup({super.key, required this.flow});
@@ -16,59 +17,57 @@ class CodeSetup extends StatefulWidget {
 }
 
 class _CodeSetupState extends State<CodeSetup> {
-  bool recorded = false;
-  int presetEpoch = 0;
-  void change(void Function(Project) fn) {
-    if (!recorded) {
-      widget.flow.snapshot();
-      recorded = true;
-    }
-    widget.flow.change(() {
-      fn(widget.flow.p);
-      final l = widget.flow.p.codeLayout;
-      if (l.widthMm > 0 && l.heightMm > 0) {
-        widget.flow.p.ratio = l.widthMm / l.heightMm;
-      }
-    }, history: false);
-  }
-
-  Widget number(
-    String label,
-    double value,
-    void Function(double) set, {
-    String? suffix,
-  }) => TextFormField(
-    key: ValueKey('$label-${widget.flow.p.codeLayout.unit}-$presetEpoch'),
-    initialValue: value.toString().replaceFirst(RegExp(r'\.0$'), ''),
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    decoration: InputDecoration(labelText: label, suffixText: suffix),
-    onChanged: (v) => change((_) => (set(double.tryParse(v) ?? 0))),
+  bool spacingHistory = false;
+  LayerModel? get primary =>
+      widget.flow.p.layers.where((l) => l.isCode).firstOrNull;
+  void save(LayerModel layer, {bool history = true}) => widget.flow.change(
+    () => widget.flow.p.changeLayer(layer, null),
+    history: history,
   );
-  LayerModel ensureCode(Project p) {
-    final existing = p.layers.where((l) => l.isCode).firstOrNull;
-    if (existing != null) return existing;
-    final code = LayerModel(
-      id: newId(),
-      type: p.generationMode == 'qr' ? 'qr' : 'barcode',
-      text: p.headers.isEmpty ? '' : '{${p.headers.first}}',
-      x: 0,
-      y: 0,
-      w: 1,
-      h: 1,
-      color: 0xff000000,
-      code: CodeOptions(
-        enabled: true,
-        kind: p.generationMode == 'qr' ? 'qr' : 'code128',
-        rejectDuplicates: true,
+  void addCode() => widget.flow.change(
+    () => widget.flow.p.layers.add(
+      LayerModel(
+        id: newId(),
+        type: widget.flow.p.generationMode == 'qr' ? 'qr' : 'barcode',
+        text:
+            widget.flow.p.headers.isEmpty
+                ? ''
+                : '{${widget.flow.p.headers.first}}',
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        color: 0xff000000,
+        code: CodeOptions(
+          enabled: true,
+          kind: widget.flow.p.generationMode == 'qr' ? 'qr' : 'code128',
+          margin: widget.flow.p.generationMode == 'qr' ? 4 : 10,
+          label: widget.flow.p.generationMode != 'qr',
+          rejectDuplicates: true,
+        ),
       ),
-    );
-    p.layers.add(code);
-    return code;
-  }
-
-  Future<void> templates() async {
-    await showAppSheet(
-      'Code templates',
+    ),
+  );
+  String sample(LayerModel layer) => switch (layer.code.kind) {
+    'ean13' => '5901234123457',
+    'upca' => '036000291452',
+    'code39' => 'ITEM-001',
+    _ => 'Example 001',
+  };
+  String value(LayerModel layer) =>
+      widget.flow.p.activeRows.isEmpty
+          ? sample(layer)
+          : CodeService.resolve(
+            layer,
+            widget.flow.p,
+            widget.flow.p.activeRows.first,
+            0,
+          );
+  Future<void> type() async {
+    if (primary?.locked == true) return;
+    final project = widget.flow.p;
+    final choice = await showAppSheet<String>(
+      'Code type',
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -76,206 +75,246 @@ class _CodeSetupState extends State<CodeSetup> {
             ListTile(
               leading: AppIcon(e.key == 'qr' ? 'qr' : 'barcode'),
               title: Text(e.value),
-              subtitle: Text(
-                e.key == 'qr'
-                    ? 'Verification links · square'
-                    : e.key == 'ean13' || e.key == 'upca'
-                    ? 'Retail product label'
-                    : 'Inventory / tracking label',
-              ),
-              onTap: () {
-                change((p) {
-                  final code = ensureCode(p);
-                  code.type = e.key == 'qr' ? 'qr' : 'barcode';
-                  code.code = CodeOptions(
-                    enabled: true,
-                    kind: e.key,
-                    label: e.key != 'qr',
-                    margin:
-                        e.key == 'qr'
-                            ? 4
-                            : e.key == 'data-matrix'
-                            ? 1
-                            : 10,
-                    rejectDuplicates: true,
-                  );
-                  code.color = 0xff000000;
-                  code.preserveAspect = code.code.matrix;
-                  p.codeLayout.width = code.code.matrix ? 40 : 60;
-                  p.codeLayout.height = code.code.matrix ? 40 : 30;
-                  p.codeLayout.unit = 'mm';
-                });
-                setState(() => presetEpoch++);
-                Get.back();
-              },
+              trailing:
+                  primary?.code.kind == e.key ? const AppIcon('check') : null,
+              onTap: () => Get.back(result: e.key),
             ),
         ],
       ),
     );
+    if (choice == null ||
+        !mounted ||
+        !identical(widget.flow.project.value, project) ||
+        primary == null) {
+      return;
+    }
+    final layer = primary!.copy();
+    // Changing format retains colors, label text and the previous QR logo.
+    layer.type = choice == 'qr' ? 'qr' : 'barcode';
+    layer.code.kind = choice;
+    layer.code.enabled = true;
+    layer.code.margin =
+        choice == 'qr'
+            ? 4
+            : choice == 'data-matrix'
+            ? 1
+            : 10;
+    layer.preserveAspect = layer.code.matrix;
+    save(layer);
   }
 
+  Future<void> appearance() async {
+    final project = widget.flow.p, original = primary;
+    if (original == null || original.locked) return;
+    var draft = original.copy();
+    final accepted = await showAppSheet<bool>(
+      'Appearance',
+      StatefulBuilder(
+        builder:
+            (context, set) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CodeStyleFields(
+                  layer: draft,
+                  value: value(draft),
+                  showPrimaryControls: false,
+                  onChanged: (l) => set(() => draft = l),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => Get.back(result: true),
+                    child: const Text('Apply'),
+                  ),
+                ),
+              ],
+            ),
+      ),
+    );
+    if (accepted == true &&
+        mounted &&
+        identical(widget.flow.project.value, project) &&
+        primary?.id == original.id) {
+      save(draft);
+    }
+  }
+
+  Future<void> more() async {
+    final flow = widget.flow;
+    final action = await showAppSheet<String>(
+      'More options',
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const AppIcon('shape'),
+            title: const Text('Open canvas editor'),
+            subtitle: const Text(
+              'Optional text, images, shapes and positioning',
+            ),
+            onTap: () => Get.back(result: 'editor'),
+          ),
+          ListTile(
+            leading: const AppIcon('history'),
+            title: const Text('Previous exports'),
+            onTap: () => Get.back(result: 'history'),
+          ),
+          ListTile(
+            leading: const AppIcon('undo'),
+            title: const Text('Undo last change'),
+            onTap: () => Get.back(result: 'undo'),
+          ),
+          ListTile(
+            leading: const AppIcon('redo'),
+            title: const Text('Redo'),
+            onTap: () => Get.back(result: 'redo'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'editor') flow.go(2);
+    if (action == 'history') await openGenerationHistory(flow);
+    if (action == 'undo') flow.undo();
+    if (action == 'redo') flow.redo();
+  }
+
+  Widget option(
+    String icon,
+    String title,
+    String subtitle,
+    VoidCallback? onTap,
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: AppIcon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+    trailing: const AppIcon('next', size: 18),
+    onTap: onTap,
+    enabled: onTap != null,
+  );
   @override
   Widget build(BuildContext context) => Obx(() {
     widget.flow.revision.value;
-    final p = widget.flow.p,
-        l = p.codeLayout,
-        layer = p.layers.where((e) => e.isCode).firstOrNull;
+    final layer = primary,
+        layout = widget.flow.p.codeLayout,
+        colors = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          p.generationMode == 'qr' ? 'Bulk QR codes' : 'Bulk barcodes',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Use the same Data → Design → Preview → Export workflow. Codes and extra text remain editable on the canvas.',
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          onPressed: templates,
-          icon: const AppIcon('barcode', size: 18),
-          label: const Text('Code templates'),
-        ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          icon: const AppIcon('down', size: 18),
-          decoration: const InputDecoration(labelText: 'Size preset'),
-          items: const [
-            DropdownMenuItem(value: 'custom', child: Text('Custom')),
-            DropdownMenuItem(value: '25', child: Text('Square · 25 × 25 mm')),
-            DropdownMenuItem(value: '50', child: Text('Label · 50 × 30 mm')),
-            DropdownMenuItem(
-              value: '58',
-              child: Text('Thermal roll · 58 × 40 mm'),
-            ),
-            DropdownMenuItem(
-              value: '100',
-              child: Text('Shipping · 100 × 150 mm'),
-            ),
-            DropdownMenuItem(
-              value: 'a4',
-              child: Text('A4 labels · 63.5 × 38.1 mm'),
-            ),
-          ],
-          initialValue: 'custom',
-          onChanged: (value) {
-            if (value == 'custom') return;
-            change((p) {
-              final layout = p.codeLayout;
-              layout.unit = 'mm';
-              switch (value) {
-                case '25':
-                  layout.width = 25;
-                  layout.height = 25;
-                  layout.layout = 'single';
-                case '50':
-                  layout.width = 50;
-                  layout.height = 30;
-                  layout.layout = 'single';
-                case '58':
-                  layout.width = 58;
-                  layout.height = 40;
-                  layout.layout = 'roll';
-                case '100':
-                  layout.width = 100;
-                  layout.height = 150;
-                  layout.layout = 'roll';
-                case 'a4':
-                  layout.width = 63.5;
-                  layout.height = 38.1;
-                  layout.layout = 'sheet';
-                  layout.columns = 3;
-                  layout.rows = 7;
-                  layout.gapX = 2.5;
-                  layout.gapY = 0;
-                  layout.margin = 7;
-                  layout.sheetWidth = 210;
-                  layout.sheetHeight = 297;
-              }
-            });
-            setState(() => presetEpoch++);
-          },
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final unit in ['mm', 'cm', 'inch', 'px'])
-              OptionPill(
-                label: unit,
-                selected: l.unit == unit,
-                onTap:
-                    () => change((p) {
-                      final w = l.widthMm, h = l.heightMm;
-                      l.unit = unit;
-                      l.width = CodeLayout.fromMm(w, unit, l.dpi);
-                      l.height = CodeLayout.fromMm(h, unit, l.dpi);
-                    }),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
-              child: number(
-                'Width',
-                l.width,
-                (v) => l.width = v,
-                suffix: l.unit,
+              child: Text(
+                'Make it yours',
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: number(
-                'Height',
-                l.height,
-                (v) => l.height = v,
-                suffix: l.unit,
-              ),
+            IconButton(
+              tooltip: 'More options',
+              onPressed: more,
+              icon: const AppIcon('more'),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final dpi in [150, 300, 600])
-              OptionPill(
-                label: '$dpi DPI',
-                selected: l.dpi == dpi,
-                onTap: () => change((_) => l.dpi = dpi),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (layer == null) ...[
-          const Text('Add a code element to continue designing your labels.'),
-          const SizedBox(height: 12),
+        if (layer == null)
           FilledButton.icon(
-            onPressed: () => change(ensureCode),
+            onPressed: addCode,
             icon: const AppIcon('add'),
             label: const Text('Add code element'),
+          )
+        else ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: SizedBox(
+              height: layer.code.matrix ? 220 : 130,
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio:
+                      (layout.widthMm / layout.heightMm).isFinite &&
+                              layout.heightMm > 0
+                          ? (layout.widthMm / layout.heightMm).clamp(.25, 4)
+                          : 1,
+                  child: CodeStylePreview(layer: layer, value: value(layer)),
+                ),
+              ),
+            ),
           ),
-        ] else
-          CodeStyleFields(
-            key: ValueKey('style-${layer.id}-$presetEpoch'),
-            layer: layer,
-            value:
-                p.activeRows.isEmpty
-                    ? ''
-                    : CodeService.resolve(layer, p, p.activeRows.first, 0),
-            onChanged: (next) => change((p) => p.changeLayer(next, null)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Space around code',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Text('${layer.code.margin.round()}'),
+            ],
           ),
-        if (l.error != null)
+          Slider(
+            key: const ValueKey('code-surrounding-space'),
+            value: layer.code.margin.clamp(0, 20),
+            min: 0,
+            max: 20,
+            divisions: 20,
+            label: '${layer.code.margin.round()}',
+            onChangeStart: (_) {
+              if (!spacingHistory) {
+                widget.flow.snapshot();
+                spacingHistory = true;
+              }
+            },
+            onChanged:
+                layer.locked
+                    ? null
+                    : (v) {
+                      final next = primary!.copy()..code.margin = v;
+                      save(next, history: false);
+                    },
+            onChangeEnd: (_) => spacingHistory = false,
+          ),
+          if (layer.locked)
+            TextButton.icon(
+              onPressed: () {
+                final next = layer.copy()..locked = false;
+                save(next);
+              },
+              icon: const AppIcon('unlock'),
+              label: const Text('Unlock code to edit'),
+            ),
+          option(
+            layer.code.kind == 'qr' ? 'qr' : 'barcode',
+            'Code type',
+            CodeOptions.types[layer.code.kind] ?? 'Choose a type',
+            layer.locked ? null : type,
+          ),
+          const Divider(height: 1),
+          option(
+            'crop',
+            'Code size',
+            codeSizeLabel(layout),
+            () => openCodeLayout(widget.flow, sheets: false),
+          ),
+          const Divider(height: 1),
+          option(
+            'color',
+            'Appearance',
+            'Colors, label${layer.code.kind == 'qr' ? ', logo' : ''} and scan options',
+            layer.locked ? null : appearance,
+          ),
+        ],
+        if (layout.error != null)
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              l.error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: Text(layout.error!, style: TextStyle(color: colors.error)),
           ),
       ],
     );

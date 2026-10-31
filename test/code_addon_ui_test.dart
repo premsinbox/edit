@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:bulk_certificate_editor/features/data_sheet/data_sheet_controller.dart';
 import 'package:bulk_certificate_editor/core/theme/app_theme.dart';
 import 'package:bulk_certificate_editor/data/database/app_database.dart';
 import 'package:bulk_certificate_editor/data/repositories/project_repository.dart';
@@ -16,6 +18,32 @@ import 'package:bulk_certificate_editor/features/preview/production_workspace.da
 import 'package:bulk_certificate_editor/features/preview/generation_history.dart';
 import 'package:bulk_certificate_editor/domain/entities/project.dart';
 import 'package:bulk_certificate_editor/routes/app_pages.dart';
+
+class CodeUploadPicker extends FilePicker {
+  CodeUploadPicker(this.path);
+  final String path;
+  List<String>? extensions;
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async {
+    extensions = allowedExtensions;
+    return FilePickerResult([
+      PlatformFile(name: 'links.csv', path: path, size: 40),
+    ]);
+  }
+}
 
 class AddonMemoryFlow extends ProjectFlowController {
   @override
@@ -32,6 +60,7 @@ void main() {
   late ProjectFlowController flow;
   const capture = ValueKey('code-capture');
   setUpAll(() async {
+    FilePicker.platform = CodeUploadPicker('');
     await (FontLoader('Inter')
       ..addFont(rootBundle.load('assets/fonts/Inter.ttf'))).load();
   });
@@ -79,6 +108,7 @@ void main() {
     String route, {
     Size size = const Size(390, 844),
     bool dark = false,
+    double textScale = 1,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -99,7 +129,13 @@ void main() {
         themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         initialRoute: route,
         getPages: AppPages.pages,
-        builder: (_, child) => RepaintBoundary(key: capture, child: child!),
+        builder:
+            (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: RepaintBoundary(key: capture, child: child!),
+            ),
       ),
     );
     await tester.runAsync(
@@ -188,6 +224,222 @@ void main() {
     },
   );
   testWidgets(
+    'code setup makes surrounding space live and keeps a single undo step',
+    (tester) async {
+      await open(tester, '/images');
+      expect(find.text('Design'), findsNothing);
+      expect(find.text('Code size'), findsOneWidget);
+      final before = flow.p.layers.single.code.margin;
+      await tester.drag(
+        find.byKey(const ValueKey('code-surrounding-space')),
+        const Offset(90, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(flow.p.layers.single.code.margin, isNot(before));
+      flow.undo();
+      await tester.pumpAndSettle();
+      expect(flow.p.layers.single.code.margin, before);
+    },
+  );
+  testWidgets(
+    'locked code remains protected and has an explicit unlock action',
+    (tester) async {
+      flow.p.layers.single.locked = true;
+      await open(tester, '/images');
+      expect(
+        tester
+            .widget<Slider>(
+              find.byKey(const ValueKey('code-surrounding-space')),
+            )
+            .onChanged,
+        isNull,
+      );
+      await tester.ensureVisible(find.text('Unlock code to edit'));
+      await tester.tap(find.text('Unlock code to edit'));
+      await tester.pumpAndSettle();
+      expect(flow.p.layers.single.locked, isFalse);
+    },
+  );
+  testWidgets('Data exposes upload and skips the optional editor for codes', (
+    tester,
+  ) async {
+    await open(tester, '/data');
+    expect(find.text('Upload'), findsOneWidget);
+    expect(find.text('Add text'), findsNothing);
+    expect(find.text('Design'), findsNothing);
+    await tester.tap(find.text('Next: Preview'));
+    await tester.pumpAndSettle();
+    expect(Get.currentRoute, '/preview');
+    expect(find.byTooltip('Generation history'), findsNothing);
+  });
+  testWidgets(
+    'sheet choices and page selection preview exactly the selected rows',
+    (tester) async {
+      flow.p.rows = List.generate(
+        20,
+        (i) => Recipient(id: 'row-$i', cells: {'Code': 'ITEM-$i'}),
+      );
+      await open(tester, '/preview');
+      await tester.tap(find.text('3 × 4'));
+      await tester.pumpAndSettle();
+      expect(flow.p.codeLayout.capacity, 12);
+      await tester.tap(find.text('Choose pages'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CheckboxListTile).last);
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(flow.selectedPages.toSet(), {
+        for (var i = 12; i < 20; i++) 'row-$i',
+      });
+      expect(find.text('8 codes · 1 page'), findsOneWidget);
+      await shot(tester, 'selected-3x4-sheet');
+      await tester.tap(find.text('Next: Export'));
+      await tester.pumpAndSettle();
+      final c = Get.find<ExportController>();
+      expect(c.settings.format, 'pdf');
+      expect(c.settings.selected, isTrue);
+      expect(c.pageCount, 8);
+      expect(c.outputPageCount, 1);
+      expect(find.byTooltip('Generation history'), findsNothing);
+    },
+  );
+  testWidgets(
+    'custom layout cancels cleanly and keeps the keyboard field stable',
+    (tester) async {
+      await open(tester, '/preview');
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      final width = find.widgetWithText(TextFormField, 'Output width');
+      await tester.enterText(width, '55');
+      await tester.pump();
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: width, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      Get.back<void>();
+      await tester.pumpAndSettle();
+      expect(flow.p.codeLayout.width, 40);
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Output width'),
+        '55',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Apply'));
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(flow.p.codeLayout.width, 55);
+    },
+  );
+  testWidgets(
+    'Upload imports CSV into the code column through the existing import sheet',
+    (tester) async {
+      final file = await tester.runAsync(
+        () => File(
+          '${root.path}/links.csv',
+        ).writeAsString('URL\nhttps://example.org/a\nhttps://example.org/b\n'),
+      );
+      final originalPicker = FilePicker.platform,
+          picker = CodeUploadPicker(file!.path);
+      FilePicker.platform = picker;
+      addTearDown(() => FilePicker.platform = originalPicker);
+      await open(tester, '/data');
+      await tester.tap(find.text('Upload'));
+      for (
+        var i = 0;
+        i < 120 && find.text('Import data').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(picker.extensions, containsAll(['csv', 'xlsx', 'tsv']));
+      expect(find.text('Import data'), findsOneWidget);
+      await tester.ensureVisible(find.text('Import data'));
+      await tester.tap(find.text('Import data'));
+      await waitFor(tester, () => flow.p.headers.first == 'URL');
+      expect(flow.p.layers.single.text, '{URL}');
+      expect(flow.p.rows.first.cells['URL'], 'https://example.org/a');
+    },
+  );
+  testWidgets(
+    'renaming a mapped column updates the QR label and page overrides',
+    (tester) async {
+      flow.p.layers.single.code.label = true;
+      flow.p.layers.single.code.labelText = '{Code}';
+      flow.p.overrides['a'] = {
+        'code': {
+          'code':
+              (flow.p.layers.single.code.copy()..labelText = 'ID {Code}')
+                  .toJson(),
+        },
+      };
+      await open(tester, '/data');
+      final pending = Get.find<DataSheetController>().manageColumn('Code');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename column'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Value');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      await pending;
+      expect(flow.p.layers.single.text, '{Value}');
+      expect(flow.p.layers.single.code.labelText, '{Value}');
+      expect(flow.p.layersFor('a').single.code.labelText, 'ID {Value}');
+    },
+  );
+  for (final route in ['/images', '/data', '/preview', '/export']) {
+    testWidgets('barcode $route supports larger text on a compact phone', (
+      tester,
+    ) async {
+      flow.p.generationMode = 'barcode';
+      flow.p.layers.single.type = 'barcode';
+      flow.p.layers.single.code.kind = 'code128';
+      flow.p.codeLayout.width = 60;
+      flow.p.codeLayout.height = 30;
+      flow.p.ratio = 2;
+      await open(
+        tester,
+        route,
+        size: const Size(375, 812),
+        textScale: 1.35,
+        dark: true,
+      );
+      expect(tester.takeException(), isNull);
+      await shot(tester, 'large-barcode-${route.substring(1)}');
+    });
+  }
+  testWidgets(
+    'code search keeps filename search and row editing available without changing print selection',
+    (tester) async {
+      await open(tester, '/preview');
+      await tester.tap(find.byTooltip('Find a code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('code-search')),
+        'ITEM-002',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Edit this code'), findsOneWidget);
+      await tester.tap(find.byTooltip('Edit this code'));
+      await tester.pumpAndSettle();
+      expect(Get.currentRoute, '/editor');
+      expect(flow.pageOnly.value, isTrue);
+      expect(flow.recipient!.id, 'b');
+      expect(flow.selectedPages, isEmpty);
+    },
+  );
+  testWidgets(
     'dashboard QR and barcode modes create through the existing project flow',
     (tester) async {
       await open(tester, '/');
@@ -211,7 +463,7 @@ void main() {
     'pasted data uses the existing recipient table and design binding',
     (tester) async {
       await open(tester, '/data');
-      await tester.tap(find.text('Paste list'));
+      await tester.tap(find.text('Paste'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('code-pasted-list')),
@@ -230,7 +482,7 @@ void main() {
     'auto sequence adds 1000 values through the existing Data screen',
     (tester) async {
       await open(tester, '/data');
-      await tester.tap(find.text('Auto sequence'));
+      await tester.tap(find.text('Sequence'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Prefix (optional)'),
@@ -270,8 +522,9 @@ void main() {
   testWidgets(
     'production preview opens from the existing preview and supports fit, actual size and guides',
     (tester) async {
+      flow.p.codeLayout.usePreset('3x3');
       await open(tester, '/preview');
-      await tester.tap(find.byTooltip('Zoom preview').first);
+      await tester.tap(find.widgetWithText(TextButton, 'Zoom').first);
       await tester.pumpAndSettle();
       expect(find.byType(ProductionWorkspace), findsOneWidget);
       await waitFor(
@@ -363,7 +616,7 @@ void main() {
       await tester.pumpAndSettle();
       final showing = openGenerationHistory(flow);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('SVG · 2 pages'));
+      await tester.tap(find.text('SVG · 2 codes'));
       await waitFor(tester, () => c.result.value != null);
       await showing;
       expect(c.result.value, isNotNull);

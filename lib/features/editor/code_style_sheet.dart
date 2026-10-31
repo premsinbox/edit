@@ -56,7 +56,9 @@ class CodeStyleFields extends StatefulWidget {
     required this.layer,
     required this.value,
     required this.onChanged,
+    this.showPrimaryControls = true,
   });
+  final bool showPrimaryControls;
   final LayerModel layer;
   final String value;
   final ValueChanged<LayerModel> onChanged;
@@ -128,33 +130,9 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: SizedBox(
-            width: 240,
-            height: o.matrix ? 180 : 112,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(painter: CodePainter(layer, value)),
-                ),
-                if (o.kind == 'qr' && o.logoPath.isNotEmpty)
-                  Align(
-                    alignment: Alignment(0, o.label ? -.1 : 0),
-                    child: Container(
-                      color: Color(o.background),
-                      padding: const EdgeInsets.all(2),
-                      child: Image.file(
-                        File(o.logoPath),
-                        width: 28,
-                        height: 28,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        SizedBox(
+          height: o.matrix ? 180 : 112,
+          child: CodeStylePreview(layer: layer, value: value),
         ),
         if (widget.value.isEmpty)
           const Text(
@@ -167,24 +145,25 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          icon: const AppIcon('down', size: 18),
-          key: ValueKey('code-type-${o.kind}'),
-          initialValue: o.kind,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Code type'),
-          items: [
-            for (final e in CodeOptions.types.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-          ],
-          onChanged:
-              (v) => change((l) {
-                l.code.kind = v!;
-                l.type = v == 'qr' ? 'qr' : 'barcode';
-                l.code.margin = l.code.matrix ? 4 : 10;
-                l.preserveAspect = l.code.matrix;
-              }),
-        ),
+        if (widget.showPrimaryControls)
+          DropdownButtonFormField<String>(
+            icon: const AppIcon('down', size: 18),
+            key: ValueKey('code-type-${o.kind}'),
+            initialValue: o.kind,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Code type'),
+            items: [
+              for (final e in CodeOptions.types.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged:
+                (v) => change((l) {
+                  l.code.kind = v!;
+                  l.type = v == 'qr' ? 'qr' : 'barcode';
+                  l.code.margin = l.code.matrix ? 4 : 10;
+                  l.preserveAspect = l.code.matrix;
+                }),
+          ),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -228,18 +207,20 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
           ],
         ),
         const SizedBox(height: 16),
-        Text('Quiet-zone margin · ${o.margin.round()} modules'),
-        Slider(
-          value: o.margin.clamp(0, 20),
-          min: 0,
-          max: 20,
-          divisions: 20,
-          onChanged: (v) => change((l) => l.code.margin = v),
-        ),
-        const Text(
-          'Keep at least 4 modules for QR, 1 for Data Matrix, and 10 for linear codes.',
-          style: TextStyle(fontSize: 12),
-        ),
+        if (widget.showPrimaryControls) ...[
+          Text('Quiet-zone margin · ${o.margin.round()} modules'),
+          Slider(
+            value: o.margin.clamp(0, 20),
+            min: 0,
+            max: 20,
+            divisions: 20,
+            onChanged: (v) => change((l) => l.code.margin = v),
+          ),
+          const Text(
+            'Keep at least 4 modules for QR, 1 for Data Matrix, and 10 for linear codes.',
+            style: TextStyle(fontSize: 12),
+          ),
+        ],
         if (o.kind == 'qr') ...[
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
@@ -323,4 +304,54 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
       ],
     );
   }
+}
+
+class CodeStylePreview extends StatelessWidget {
+  const CodeStylePreview({super.key, required this.layer, required this.value});
+  final LayerModel layer;
+  final String value;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final side = box.biggest.shortestSide * .16;
+      double labelHeight = 0;
+      if (layer.code.label && layer.code.logoPath.isNotEmpty) {
+        try {
+          labelHeight =
+              CodeService.drawing(
+                value,
+                layer.code,
+                box.maxWidth,
+                box.maxHeight,
+              ).fontSize *
+              1.6;
+        } catch (_) {
+          /* Invalid data is drawn by CodePainter. */
+        }
+      }
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(painter: CodePainter(layer, value)),
+          ),
+          if (layer.code.kind == 'qr' && layer.code.logoPath.isNotEmpty)
+            Positioned(
+              left: (box.maxWidth - side) / 2 - 2,
+              top: (box.maxHeight - labelHeight - side) / 2 - 2,
+              child: Container(
+                color: Color(layer.code.background),
+                padding: const EdgeInsets.all(2),
+                child: Image.file(
+                  File(layer.code.logoPath),
+                  width: side,
+                  height: side,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const AppIcon('warning'),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }

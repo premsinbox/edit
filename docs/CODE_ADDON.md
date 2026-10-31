@@ -1,11 +1,11 @@
-# Bulk QR and barcode addon — October 30, 2026
+# Bulk QR and barcode addon — updated October 31, 2026
 
 ## Compatibility and structure
 
 This extends the existing GetX / Drift certificate workflow. It adds no independent generator module or database migration. Projects default to `generationMode: certificate`; legacy QR layers default to `code.enabled: false` and retain QrValidator/QrPainter and existing PNG/PDF export behavior. Existing JSON, data import, overrides, selection, backup, undo/redo, filenames and Save/Share remain in use. Added fields are stored in the existing project JSON.
 
-- Dashboard selects Certificate / QR Code / Barcode. QR/barcode projects reuse `/images` as Setup, then existing Data, Design, Preview and Export routes.
-- `CodeOptions` extends QR and barcode elements with format, colors, quiet zone, QR correction/logo, label and duplicate handling. `CodeLayout` stores units, DPI and print geometry. The existing renderer and universal selection handles draw and edit these elements.
+- Dashboard selects Certificate / QR Code / Barcode. QR/barcode projects reuse `/images` as Setup, then the existing Data, Preview and Export routes. Design remains an optional canvas route; certificates retain all five steps.
+- `CodeOptions` extends QR and barcode elements with format, colors, quiet zone, QR correction/logo, label and duplicate handling. `CodeLayout` stores units, DPI and print geometry. Optional `fitToPage` defaults to false for existing projects; `cell(index)` provides the shared physical rectangle used by preview and PDF. The existing renderer and universal selection handles draw and edit these elements.
 - `CodeService` centralizes encoding/normalization and per-row validation. Data can come from the existing spreadsheet importer, pasted lines or an isolate-generated numeric sequence. Leading zeros and large sequence start values are preserved. Data replacement uses the existing undo and override-reset behavior.
 - `ExportWorker` is reused for code SVG creation, digital decoding, PDF assembly and ZIP. Code-only batches avoid copying the full table into each job. Raster encoding, cancellation and cleanup retain the original pipeline.
 
@@ -19,7 +19,7 @@ Production preview uses the existing certificate painter: vectors for codes and 
 
 PNG/JPG are raster. PNG records the chosen DPI (or effective resolution for a 4K override). SVG declares its physical width/height in millimeters and keeps pixel coordinates in its viewBox. SVG keeps code rectangles as vectors. Mixed certificate SVG preserves original layer order by interleaving raster artwork/text segments with vector code elements at the chosen resolution. PDF consumes those SVGs, retaining vector codes. RGB/JPEG/palette embedded images are normalized to RGBA inside the worker for compatibility with the pinned PDF SVG reader. Existing certificate PDF without enhanced code elements retains its previous raster path.
 
-Combined code PDFs support label sheets (rows, columns, gaps and margins), multiple pages, and roll/thermal media sizes. PNG/SVG and per-page PDF export one design per file. ZIP packages individual files. Selected pages use the existing recipient-ID selection and retain source order. Invalid rows are reported while valid rows complete. Partial cancellation keeps completed outputs and removes unfinished files.
+Combined code PDFs support label sheets (rows, columns, gaps and margins), multiple pages, and roll/thermal media sizes. PNG/SVG export one design per file. Code per-page PDF exports one print sheet per file; certificate per-page PDF keeps one certificate per file. ZIP packages individual files. Selected pages use the existing recipient-ID selection and retain source order. Invalid rows are reported while valid rows complete. Partial cancellation keeps completed outputs and removes unfinished files.
 
 Completed outputs use existing Save (Downloads on Android), Share and installed direct-share targets. Code projects add system Print via a small native channel, with no printing SDK dependency. History retains the last 20 successful output records per project and reopens existing files; moving/deleting an output does not regenerate it silently. PDF volumes can be selected individually for printing.
 

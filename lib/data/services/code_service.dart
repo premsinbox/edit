@@ -102,6 +102,9 @@ class CodeService {
   static Map<String, List<String>> validate(Project p) {
     final result = <String, List<String>>{}, seen = <String, String>{};
     final rows = p.activeRows;
+    final rowNumbers = {
+      for (var i = 0; i < p.rows.length; i++) p.rows[i].id: i + 1,
+    };
     for (var i = 0; i < rows.length; i++) {
       final row = rows[i];
       if (p.isCodeGeneration && !p.layersFor(row.id).any((l) => l.isCode)) {
@@ -127,7 +130,7 @@ class CodeService {
           if (seen.containsKey(key)) {
             problem = 'Duplicate code (also row ${seen[key]}).';
           } else {
-            seen[key] = '${i + 1}';
+            seen[key] = '${rowNumbers[row.id]}';
           }
         }
         if (problem != null) {

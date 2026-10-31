@@ -213,8 +213,8 @@ class DataSheetController extends GetxController {
   void row() {
     flow.change(() {
       if (flow.p.headers.isEmpty) {
-        flow.p.headers = ['Name'];
-        activeColumn.value = 'Name';
+        flow.p.headers = [flow.p.isCodeGeneration ? 'Code' : 'Name'];
+        activeColumn.value = flow.p.headers.first;
       }
       flow.p.rows.add(
         Recipient(id: newId(), cells: {for (final h in flow.p.headers) h: ''}),
@@ -315,6 +315,7 @@ class DataSheetController extends GetxController {
         final pattern = RegExp('\\{${RegExp.escape(name)}(?=[|}])');
         for (final l in p.layers) {
           l.text = l.text.replaceAll(pattern, '{$next');
+          l.code.labelText = l.code.labelText.replaceAll(pattern, '{$next');
           if (l.column == name) {
             l.column = next;
           }
@@ -323,6 +324,10 @@ class DataSheetController extends GetxController {
           for (final l in diff.values) {
             if (l['text'] is String) {
               l['text'] = (l['text'] as String).replaceAll(pattern, '{$next');
+            }
+            if (l['code'] is Map && l['code']['labelText'] is String) {
+              l['code']['labelText'] = (l['code']['labelText'] as String)
+                  .replaceAll(pattern, '{$next');
             }
             if (l['column'] == name) {
               l['column'] = next;

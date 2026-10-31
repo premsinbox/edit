@@ -21,7 +21,7 @@ Future<void> openGenerationHistory(ProjectFlowController flow) async {
               ListTile(
                 leading: const AppIcon('history'),
                 title: Text(
-                  '${(entry['format'] as String? ?? 'output').toUpperCase()} · ${entry['count'] ?? 0} pages',
+                  '${(entry['format'] as String? ?? 'output').toUpperCase()} · ${entry['count'] ?? 0} ${original.isCodeGeneration ? 'codes' : 'pages'}',
                 ),
                 subtitle: Text(
                   (entry['created'] as String? ?? '')

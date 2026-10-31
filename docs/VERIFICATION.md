@@ -1,6 +1,18 @@
-# Verification — October 30, 2026
+# Verification — October 31, 2026
 
 Toolchain: Flutter 3.41.2 stable, Dart 3.11.0.
+
+## October 31 minimalist code flow verification
+
+- Static analysis passed with no issues. All **408 tests passed**, including certificate regressions. No new dependency or existing lockfile version change.
+- QR/barcode main navigation is Setup → Data → Preview → Export. Optional canvas editing, undo/redo, per-row edits, search/filters, filename controls and previous exports remain available. Top-right history clocks and code Data's Add text action are removed.
+- Verified visible CSV/Excel/TSV upload, actual CSV import, primary column mapping, paste/1000-row sequence, live surrounding-space slider with undo, lock/unlock, label binding rename and page-specific overrides.
+- Shared print geometry covers Single, 3 × 3, 3 × 4, custom sheets and actual-size versus fit. Verified multiple combined PDF pages, one PDF per sheet, selected-sheet recipient IDs, invalid-row blank slots and scan checks at fitted dimensions. Extra artwork/text renders at fitted physical DPI, verified through actual PDF image dimensions.
+- Widget checks include dark portrait/landscape, light interactive flows and barcode screens at 375 × 812 with 135% text. Captures are under `build/deliverables/minimal-code-ui/`. Exported 3 × 3 PDF and failed-row-slot pages were rendered with Poppler and visually inspected; fixtures are under `minimal-code-pdfs/`.
+- Android compact ARM64 build passed: **20,176,858 bytes (20.18 MB)**. ZIP integrity, ARM64-only compressed native libraries and all 21 fonts checked; signature output is in `minimal-code-signature.txt`.
+- Native device Save/Share/Print and iOS builds were not run in this pass, following the user's automated-check preference. Digital scan validation does not qualify a physical printer or scanner.
+- New APK: `BulkImage-minimal-code-flow.apk`; updated source: `BulkImage-source.zip`. The previous QR/barcode source is preserved as `BulkImage-qr-barcode-addon-source.zip`, alongside the existing certificate baseline artifacts.
+
 
 ## October 30 QR / barcode addon verification
 

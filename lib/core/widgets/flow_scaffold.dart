@@ -50,14 +50,22 @@ class StepProgressBar extends StatelessWidget {
           ],
         );
       }
+      final steps = p.isCodeGeneration ? [0, 1, 3, 4] : [0, 1, 2, 3, 4];
+      final labels = [
+        p.isCodeGeneration ? 'Setup' : 'Images',
+        'Data',
+        'Design',
+        'Preview',
+        'Export',
+      ];
       return Column(
         children: [
           SizedBox(
             height: 44,
             child: Row(
-              children: List.generate(
-                5,
-                (i) => Expanded(
+              children: List.generate(steps.length, (position) {
+                final i = steps[position];
+                return Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 2,
@@ -74,13 +82,7 @@ class StepProgressBar extends StatelessWidget {
                         onTap: i <= p.completed ? () => flow.go(i) : null,
                         child: Center(
                           child: Text(
-                            [
-                              p.isCodeGeneration ? 'Setup' : 'Images',
-                              'Data',
-                              'Design',
-                              'Preview',
-                              'Export',
-                            ][i],
+                            labels[i],
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight:
@@ -99,12 +101,17 @@ class StepProgressBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
             ),
           ),
           LinearProgressIndicator(
-            value: (p.step + 1) / 5,
+            value:
+                (steps
+                        .indexWhere((s) => s >= p.step)
+                        .clamp(0, steps.length - 1) +
+                    1) /
+                steps.length,
             minHeight: 2,
             backgroundColor: colors.surfaceContainerHighest,
           ),

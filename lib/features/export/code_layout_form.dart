@@ -34,7 +34,16 @@ class _CodeLayoutFormState extends State<CodeLayoutForm> {
     initialValue: value.toString().replaceFirst(RegExp(r'\.0$'), ''),
     keyboardType: TextInputType.numberWithOptions(decimal: !integer),
     decoration: InputDecoration(labelText: label),
-    onChanged: (v) => edit((_) => (set(double.tryParse(v) ?? 0))),
+    onChanged:
+        (v) => edit(
+          (_) => (set(
+            integer
+                ? (int.tryParse(v)?.toDouble() ?? 0)
+                : ((double.tryParse(v)?.isFinite ?? false)
+                    ? double.parse(v)
+                    : 0),
+          )),
+        ),
   );
   @override
   Widget build(BuildContext context) => Column(
@@ -108,6 +117,13 @@ class _CodeLayoutFormState extends State<CodeLayoutForm> {
           onChanged: (v) => edit((l) => l.layout = v!),
         ),
         if (draft.layout == 'sheet') ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Fit codes to page'),
+            subtitle: const Text('Keep proportions while filling each cell'),
+            value: draft.fitToPage,
+            onChanged: (v) => edit((l) => l.fitToPage = v),
+          ),
           const SizedBox(height: 16),
           Row(
             children: [

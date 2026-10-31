@@ -7,9 +7,10 @@ import '../../domain/entities/project.dart';
 
 Future<Set<String>?> openPagePicker(
   List<Recipient> rows,
-  Set<String> selected,
-) => showAppSheet<Set<String>>(
-  'Choose pages',
+  Set<String> selected, {
+  String title = 'Choose pages',
+}) => showAppSheet<Set<String>>(
+  title,
   _PagePicker(rows: rows, selected: selected),
   scrollable: false,
 );

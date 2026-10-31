@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'preview_controller.dart';
+import 'code_print_preview.dart';
 import 'filename_sheet.dart';
 import 'production_workspace.dart';
 import 'generation_history.dart';
@@ -15,147 +16,155 @@ import '../../data/services/certificate_renderer.dart';
 class PreviewView extends GetView<PreviewController> {
   const PreviewView({super.key});
   @override
-  Widget build(BuildContext context) => FlowScaffold(
-    title: 'Preview certificates',
-    actions: [
-      IconButton(
-        tooltip: 'Generation history',
-        onPressed: () => openGenerationHistory(controller.flow),
-        icon: const AppIcon('history'),
-      ),
-    ],
-    body: CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    onChanged: (v) => controller.query.value = v,
-                    decoration: const InputDecoration(
-                      hintText: 'Search pages',
-                      prefixIcon: Padding(
-                        padding: EdgeInsets.all(12),
-                        child: AppIcon('search'),
+  Widget build(BuildContext context) =>
+      controller.flow.p.isCodeGeneration
+          ? CodePrintPreview(controller: controller)
+          : FlowScaffold(
+            title: 'Preview certificates',
+            body: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => openGenerationHistory(controller.flow),
+                      child: const Text('Previous exports'),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            onChanged: (v) => controller.query.value = v,
+                            decoration: const InputDecoration(
+                              hintText: 'Search pages',
+                              prefixIcon: Padding(
+                                padding: EdgeInsets.all(12),
+                                child: AppIcon('search'),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: 'Filenames',
+                          child: OutlinedButton.icon(
+                            onPressed: () => openFilenameSheet(controller.flow),
+                            icon: const AppIcon('file', size: 18),
+                            label: const Text('Filenames'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 48,
+                    child: Obx(
+                      () => ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          for (final filter in ['All', 'Edited', 'Warnings'])
+                            OptionPill(
+                              label: filter,
+                              selected: controller.filter.value == filter,
+                              onTap: () => controller.filter.value = filter,
+                              compact: true,
+                            ),
+                          TextButton(
+                            onPressed:
+                                () => controller.flow.selectedPages.addAll(
+                                  controller.rows.map((r) => r.id),
+                                ),
+                            child: const Text('Select all'),
+                          ),
+                          TextButton(
+                            onPressed: controller.flow.selectedPages.clear,
+                            child: const Text('Clear'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: 'Filenames',
-                  child: OutlinedButton.icon(
-                    onPressed: () => openFilenameSheet(controller.flow),
-                    icon: const AppIcon('file', size: 18),
-                    label: const Text('Filenames'),
-                  ),
-                ),
+                Obx(() {
+                  controller.flow.revision.value;
+                  final rows = controller.rows,
+                      p = controller.flow.p,
+                      names = OutputNames.all(p),
+                      active = p.activeRows;
+                  final indexes = {
+                    for (var i = 0; i < active.length; i++) active[i].id: i,
+                  };
+                  if (rows.isEmpty) {
+                    return const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: Text('No pages match your search.')),
+                    );
+                  }
+                  return SliverLayoutBuilder(
+                    builder:
+                        (context, limits) => SliverPadding(
+                          padding: const EdgeInsets.all(16),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: (limits.crossAxisExtent / 190)
+                                      .floor()
+                                      .clamp(2, 6),
+                                  childAspectRatio: .9,
+                                  crossAxisSpacing: 12,
+                                  mainAxisSpacing: 12,
+                                ),
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) => page(
+                                context,
+                                rows[index],
+                                indexes[rows[index].id]!,
+                                names[rows[index].id]!,
+                              ),
+                              childCount: rows.length,
+                            ),
+                          ),
+                        ),
+                  );
+                }),
               ],
             ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 48,
-            child: Obx(
-              () => ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  for (final filter in ['All', 'Edited', 'Warnings'])
-                    OptionPill(
-                      label: filter,
-                      selected: controller.filter.value == filter,
-                      onTap: () => controller.filter.value = filter,
-                      compact: true,
-                    ),
-                  TextButton(
-                    onPressed:
-                        () => controller.flow.selectedPages.addAll(
-                          controller.rows.map((r) => r.id),
+            bottom:
+                MediaQuery.viewInsetsOf(context).bottom > 0
+                    ? null
+                    : Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Obx(
+                        () => SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed:
+                                controller.flow.p.activeRows.isEmpty
+                                    ? null
+                                    : () => controller.flow.go(4),
+                            child: Text(
+                              controller.flow.p.activeRows.every(
+                                    (row) =>
+                                        !controller.flow.selectedPages.contains(
+                                          row.id,
+                                        ),
+                                  )
+                                  ? 'Next: Export all'
+                                  : 'Export ${controller.flow.p.activeRows.where((row) => controller.flow.selectedPages.contains(row.id)).length} selected',
+                            ),
+                          ),
                         ),
-                    child: const Text('Select all'),
-                  ),
-                  TextButton(
-                    onPressed: controller.flow.selectedPages.clear,
-                    child: const Text('Clear'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Obx(() {
-          controller.flow.revision.value;
-          final rows = controller.rows,
-              p = controller.flow.p,
-              names = OutputNames.all(p),
-              active = p.activeRows;
-          final indexes = {
-            for (var i = 0; i < active.length; i++) active[i].id: i,
-          };
-          if (rows.isEmpty) {
-            return const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: Text('No pages match your search.')),
-            );
-          }
-          return SliverLayoutBuilder(
-            builder:
-                (context, limits) => SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: (limits.crossAxisExtent / 190)
-                          .floor()
-                          .clamp(2, 6),
-                      childAspectRatio: .9,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => page(
-                        context,
-                        rows[index],
-                        indexes[rows[index].id]!,
-                        names[rows[index].id]!,
                       ),
-                      childCount: rows.length,
                     ),
-                  ),
-                ),
           );
-        }),
-      ],
-    ),
-    bottom:
-        MediaQuery.viewInsetsOf(context).bottom > 0
-            ? null
-            : Padding(
-              padding: const EdgeInsets.all(16),
-              child: Obx(
-                () => SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed:
-                        controller.flow.p.activeRows.isEmpty
-                            ? null
-                            : () => controller.flow.go(4),
-                    child: Text(
-                      controller.flow.p.activeRows.every(
-                            (row) =>
-                                !controller.flow.selectedPages.contains(row.id),
-                          )
-                          ? 'Next: Export all'
-                          : 'Export ${controller.flow.p.activeRows.where((row) => controller.flow.selectedPages.contains(row.id)).length} selected',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-  );
   Widget page(BuildContext context, Recipient row, int index, String filename) {
     final p = controller.flow.p,
         colors = Theme.of(context).colorScheme,

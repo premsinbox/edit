@@ -119,7 +119,7 @@ All 344 tests and static analysis pass. [Review the findings and evidence](docs/
 
 ### Bulk QR and barcode addon
 
-The dashboard now selects Certificate, QR Code or Barcode. All three use the existing Setup/Images → Data → Design → Preview → Export pipeline. Code projects start with a code element and support CSV/Excel, pasted lines and prefix/start/count sequences. Existing certificate projects keep their background setup, legacy QR renderer and saved data; the addon adds optional JSON fields without changing the database schema.
+The dashboard now selects Certificate, QR Code or Barcode. Certificates retain Images → Data → Design → Preview → Export. QR/barcode projects use Setup → Data → Preview → Export, with the canvas editor available as an optional tool. Code projects start with a code element and support CSV/Excel, pasted lines and prefix/start/count sequences. Existing certificate projects keep their background setup, legacy QR renderer and saved data; the addon adds optional JSON fields without changing the database schema.
 
 Six formats are available: QR, Code 128, Code 39, EAN-13, UPC-A and Data Matrix. Codes also work as mapped elements inside certificate designs. Code options include colors, module-based quiet zones, QR L/M/Q/H correction, a small center logo (forces H correction), optional labels and duplicate rejection. Data shows per-row errors; invalid rows are reported in export results. Retail formats calculate a missing check digit or validate a supplied one. Code 39 requires its uppercase character set; Code 128 and Data Matrix currently require ASCII. Use QR for Unicode payloads.
 
@@ -128,3 +128,14 @@ Production preview adds pinch/scroll zoom, pan, Fit, 100%, millimeter rulers, mo
 Completed exports retain Save, Share and installed direct-share targets; code projects also offer system Print. The last 20 successful output records can be reopened from Preview/Export history while their files remain available. Scan check decodes an actual-size digital sample using a background isolate, and can run for every exported code. It is not a guarantee for a particular printer or scanner: check a printed sample before production. No camera scanning permission is required for this check.
 
 `docs/CODE_ADDON.md` records implementation and verification details. All packages remain free; no premium SDK or hosted generation service was added.
+
+
+## Simplified code workflow — October 31, 2026
+
+QR/barcode Setup now opens with one live sample, a Space around code slider, and Code type / Code size / Appearance actions. All six formats, colors, labels, logos, correction levels, duplicate checks, physical units and DPI remain available in bottom sheets. Code size includes square, label, A4, shipping and thermal presets. More options retains the canvas editor, undo/redo and previous exports. Locked codes have an explicit unlock action.
+
+Data gives equal access to Upload (CSV, Excel .xlsx, TSV), Paste and Sequence. Choose the primary encoded column, edit values, add/delete rows or columns, and review row errors. Code projects do not show Add text or require a Design step. Certificates keep their existing design flow. Renaming a data column also updates label templates and page-specific label overrides.
+
+Print preview offers Single, 3 × 3, 3 × 4 and Custom layouts. Grid presets fit codes to the paper while preserving proportions. Single uses the physical label size chosen in Setup; Custom supports actual-size labels, any row/column count, gaps, margins, sheet dimensions and roll printing. Preview and PDF use the same cell geometry. Choose pages supports one or multiple print sheets and ranges. Search, warning filters, filenames, individual zoom and optional per-row editing remain accessible. The top-right history clock is removed; previous exports remain available as a secondary action.
+
+Code export defaults to combined PDF without ZIP. PDF each sheet creates one PDF for every print page; Single layout therefore still supports one PDF per code. PNG/JPG/SVG remain one file per code and can be ZIP packaged. Selected code IDs are kept in document order, failed rows retain blank grid positions, and wholly failed output volumes are not generated. Optional artwork/text is rasterized at the fitted physical print resolution; code geometry stays vector. Digital scan checks use the printed code size. Save/Share/direct app shortcuts and system Print remain available after export. Native interactions are not re-tested in this pass, following the user's preference for automated verification.

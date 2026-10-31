@@ -113,6 +113,8 @@ class ExportService {
       final files = <String>[],
           failed = <String, String>{},
           rasters = <String>[];
+      final codePdf =
+          project.isCodeGeneration && settings.format.startsWith('pdf');
       final names = UniqueNames();
       final completedRows = <String>{};
       final recipientByRaster = <String, String>{};
@@ -122,7 +124,17 @@ class ExportService {
       onStage?.call('Validating code data…');
       final codeErrors = await compute(validateCodeProject, project.toJson());
       final inches = ExportDimensions.inches(project, settings);
-      final pixels = ExportDimensions.pixels(project, settings);
+      final printedCell =
+          codePdf && project.codeLayout.fitToPage
+              ? project.codeLayout.cell(0)
+              : null;
+      final pixels =
+          printedCell == null
+              ? ExportDimensions.pixels(project, settings)
+              : (
+                (printedCell.width * settings.dpi / 25.4).round(),
+                (printedCell.height * settings.dpi / 25.4).round(),
+              );
       final width = pixels.$1, height = pixels.$2;
       final outputNames = OutputNames.all(project);
       final codeTemplate = project.toJson();
@@ -146,6 +158,8 @@ class ExportService {
           break;
         }
         final row = rows[i];
+        final slot = codePdf ? rasters.length : null;
+        if (codePdf) rasters.add('');
         try {
           if (codeErrors.containsKey(row.id)) {
             throw FormatException(codeErrors[row.id]!.join(' '));
@@ -279,7 +293,12 @@ class ExportService {
                 applyBoxFit(
                   BoxFit.contain,
                   Size(project.ratio, 1),
-                  Size(width.toDouble(), height.toDouble()),
+                  codePdf
+                      ? Size(
+                        project.codeLayout.cell(0).width * settings.dpi / 25.4,
+                        project.codeLayout.cell(0).height * settings.dpi / 25.4,
+                      )
+                      : Size(width.toDouble(), height.toDouble()),
                 ).destination;
             for (final layer in layers.where((l) => l.isCode)) {
               final check =
@@ -388,7 +407,7 @@ class ExportService {
             });
           }
           if (isPdf) {
-            if (settings.format == 'pdf-single') {
+            if (settings.format == 'pdf-single' && !codePdf) {
               final pdfPath = '${directory.path}/$name.pdf';
               onStage?.call('Building PDF ${i + 1} of ${rows.length}');
               partials.add(pdfPath);
@@ -403,7 +422,11 @@ class ExportService {
               partials.remove(pdfPath);
               await File(path).delete();
             } else {
-              rasters.add(path);
+              if (slot != null) {
+                rasters[slot] = path;
+              } else {
+                rasters.add(path);
+              }
               recipientByRaster[path] = row.id;
             }
           } else {
@@ -419,9 +442,12 @@ class ExportService {
         progress(i + 1, rows.length);
         await Future<void>.delayed(Duration.zero);
       }
-      if (settings.format == 'pdf' && rasters.isNotEmpty) {
+      if ((settings.format == 'pdf' || codePdf) &&
+          rasters.any((p) => p.isNotEmpty)) {
         final volumeSize =
-            project.isCodeGeneration
+            codePdf && settings.format == 'pdf-single'
+                ? project.codeLayout.capacity
+                : project.isCodeGeneration
                 ? mathVolume(
                   ExportDimensions.pdfPagesPerVolume(width, height),
                   project.codeLayout.capacity,
@@ -435,8 +461,9 @@ class ExportService {
             i,
             (i + volumeSize).clamp(0, rasters.length),
           );
+          if (chunk.every((p) => p.isEmpty)) continue;
           final path =
-              '${directory.path}/${bundleName}_volume_${i ~/ volumeSize + 1}.pdf';
+              '${directory.path}/${bundleName}_${settings.format == 'pdf-single' ? 'page' : 'volume'}_${i ~/ volumeSize + 1}.pdf';
           try {
             onStage?.call('Building PDF volume ${i ~/ volumeSize + 1}');
             partials.add(path);
@@ -449,12 +476,16 @@ class ExportService {
                 'layout': project.codeLayout.toJson(),
             });
             files.add(path);
-            completedRows.addAll(chunk.map((p) => recipientByRaster[p]!));
+            completedRows.addAll(
+              chunk
+                  .where((p) => p.isNotEmpty)
+                  .map((p) => recipientByRaster[p]!),
+            );
             partials.remove(path);
           } on ExportCancelled {
             break;
           } catch (e) {
-            for (final raster in chunk) {
+            for (final raster in chunk.where((p) => p.isNotEmpty)) {
               failed[recipientByRaster[raster]!] = 'PDF packaging failed: $e';
             }
             if (await File(path).exists()) {
@@ -463,7 +494,7 @@ class ExportService {
           }
         }
       }
-      for (final path in rasters) {
+      for (final path in rasters.where((p) => p.isNotEmpty)) {
         await File(path).delete();
       }
       if (settings.zip && files.isNotEmpty && !cancelled) {

@@ -6,6 +6,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../data/services/certificate_renderer.dart';
 import '../../data/services/code_service.dart';
+import '../../data/services/code_sheet_renderer.dart';
 import '../../data/services/export_service.dart';
 import '../../data/services/export_worker.dart';
 import '../../domain/entities/project.dart';
@@ -28,10 +29,12 @@ class ProductionWorkspace extends StatefulWidget {
     required this.flow,
     required this.rowId,
     required this.index,
+    this.sheetRowIds,
   });
   final ProjectFlowController flow;
   final String rowId;
   final int index;
+  final List<String>? sheetRowIds;
   @override
   State<ProductionWorkspace> createState() => _ProductionWorkspaceState();
 }
@@ -47,6 +50,10 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
   ExportWorker? worker;
   final horizontal = <double>[.5], vertical = <double>[.5];
   Project get project => widget.flow.p;
+  List<Recipient> get sheetRows =>
+      project.activeRows
+          .where((r) => widget.sheetRowIds?.contains(r.id) ?? false)
+          .toList();
   Recipient? get row =>
       project.activeRows.where((r) => r.id == widget.rowId).firstOrNull;
   @override
@@ -66,12 +73,23 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
   Future<void> load() async {
     final token = ++request;
     try {
-      final loaded = await ImageCacheService.load(
-        project,
-        row: row,
-        index: widget.index,
-        size: 4096,
-      );
+      final loaded = <String, ui.Image>{};
+      for (final recipient in widget.sheetRowIds == null ? [row] : sheetRows) {
+        loaded.addAll(
+          await ImageCacheService.load(
+            project,
+            row: recipient,
+            index:
+                recipient == null
+                    ? widget.index
+                    : project.activeRows.indexWhere(
+                      (r) => r.id == recipient.id,
+                    ),
+            size: 4096,
+            reuse: loaded,
+          ),
+        );
+      }
       if (mounted && token == request) {
         setState(() {
           images = loaded;
@@ -184,30 +202,44 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
         settings.customHeight = project.codeLayout.height;
         settings.unit = project.codeLayout.unit;
       }
-      final pixels = ExportDimensions.pixels(project, settings);
+      final cell =
+          widget.sheetRowIds == null ? null : project.codeLayout.cell(0);
+      final pixels =
+          cell == null
+              ? ExportDimensions.pixels(project, settings)
+              : (
+                (cell.width * settings.dpi / 25.4).round(),
+                (cell.height * settings.dpi / 25.4).round(),
+              );
       final target =
           applyBoxFit(
             BoxFit.contain,
             Size(project.ratio, 1),
             Size(pixels.$1.toDouble(), pixels.$2.toDouble()),
           ).destination;
-      for (final layer in layers) {
-        final result =
-            await job.request('scan', {
-                  'layer': layer.toJson(),
-                  'value': CodeService.resolve(
-                    layer,
-                    project,
-                    row,
-                    widget.index,
-                  ),
-                  'width': layer.w * target.width,
-                  'height': layer.h * target.height,
-                })
-                as Map;
-        checks.add(
-          '${CodeOptions.types[layer.code.kind]}: ${result['ok'] == true ? 'PASS' : 'CHECK'}\n${result['message']}',
-        );
+      for (final recipient in widget.sheetRowIds == null ? [row!] : sheetRows) {
+        for (final layer in project
+            .layersFor(recipient.id)
+            .where((l) => l.isCode)) {
+          final result =
+              await job.request('scan', {
+                    'layer': layer.toJson(),
+                    'value': CodeService.resolve(
+                      layer,
+                      project,
+                      recipient,
+                      project.activeRows.indexWhere(
+                        (r) => r.id == recipient.id,
+                      ),
+                    ),
+                    'width': layer.w * target.width,
+                    'height': layer.h * target.height,
+                  })
+                  as Map;
+          checks.add(
+            '${CodeOptions.types[layer.code.kind]}: ${result['ok'] == true ? 'PASS' : 'CHECK'}\n${result['message']}',
+          );
+        }
       }
       if (mounted) await showAppSheet('Scan check', Text(checks.join('\n\n')));
     } catch (e) {
@@ -257,7 +289,10 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
               children: [
                 TextButton(onPressed: fit, child: const Text('Fit')),
                 TextButton(onPressed: actual, child: const Text('100%')),
-                TextButton(onPressed: size, child: const Text('Size & layout')),
+                TextButton(
+                  onPressed: scanning ? null : size,
+                  child: const Text('Size & layout'),
+                ),
                 TextButton(
                   onPressed: () => setState(() => rulers = !rulers),
                   child: Text(rulers ? 'Hide rulers' : 'Rulers'),
@@ -310,12 +345,24 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
                         settings.customHeight = project.codeLayout.height;
                         settings.unit = project.codeLayout.unit;
                       }
-                      final pixels = ExportDimensions.pixels(project, settings),
+                      final layout = project.codeLayout;
+                      final pixels =
+                              widget.sheetRowIds == null
+                                  ? ExportDimensions.pixels(project, settings)
+                                  : (
+                                    (layout.pageWidth * settings.dpi / 25.4)
+                                        .round(),
+                                    (layout.pageHeight * settings.dpi / 25.4)
+                                        .round(),
+                                  ),
                           dpr = MediaQuery.devicePixelRatioOf(context);
-                      final physical = ExportDimensions.inches(
-                        project,
-                        settings,
-                      );
+                      final physical =
+                          widget.sheetRowIds == null
+                              ? ExportDimensions.inches(project, settings)
+                              : (
+                                layout.pageWidth / 25.4,
+                                layout.pageHeight / 25.4,
+                              );
                       document = Size(pixels.$1 / dpr, pixels.$2 / dpr);
                       return LayoutBuilder(
                         builder: (context, box) {
@@ -345,12 +392,19 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
                                   children: [
                                     Positioned.fill(
                                       child: CustomPaint(
-                                        painter: _ProductionPainter(
-                                          project,
-                                          row!,
-                                          widget.index,
-                                          images,
-                                        ),
+                                        painter:
+                                            widget.sheetRowIds != null
+                                                ? CodeSheetPainter(
+                                                  project,
+                                                  sheetRows,
+                                                  images,
+                                                )
+                                                : _ProductionPainter(
+                                                  project,
+                                                  row!,
+                                                  widget.index,
+                                                  images,
+                                                ),
                                       ),
                                     ),
                                     if (rulers)

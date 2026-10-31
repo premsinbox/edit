@@ -211,8 +211,12 @@ Future<void> writePdf(Map<String, dynamic> args) async {
     final cells = <pw.Widget>[];
     for (var i = 0; i < capacity && offset + i < files.length; i++) {
       final file = files[offset + i];
-      final w = layout == null ? format.width : layout.widthMm * 72 / 25.4;
-      final h = layout == null ? format.height : layout.heightMm * 72 / 25.4;
+      if (file.isEmpty) {
+        continue; // Preserve failed row slots without shifting the other codes.
+      }
+      final box = layout?.cell(i);
+      final w = box == null ? format.width : box.width * 72 / 25.4;
+      final h = box == null ? format.height : box.height * 72 / 25.4;
       final content =
           file.endsWith('.svg')
               ? pw.SvgImage(
@@ -227,20 +231,8 @@ Future<void> writePdf(Map<String, dynamic> args) async {
                 height: h,
                 fit: pw.BoxFit.contain,
               );
-      final x =
-          layout?.layout == 'sheet'
-              ? (layout!.margin +
-                      (i % layout.columns) * (layout.widthMm + layout.gapX)) *
-                  72 /
-                  25.4
-              : 0.0;
-      final y =
-          layout?.layout == 'sheet'
-              ? (layout!.margin +
-                      (i ~/ layout.columns) * (layout.heightMm + layout.gapY)) *
-                  72 /
-                  25.4
-              : 0.0;
+      final x = (box?.x ?? 0) * 72 / 25.4;
+      final y = (box?.y ?? 0) * 72 / 25.4;
       cells.add(
         pw.Positioned(
           left: x,

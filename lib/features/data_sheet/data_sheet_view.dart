@@ -37,7 +37,9 @@ class DataSheetView extends GetView<DataSheetController> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${p.rows.length} recipients',
+                              p.isCodeGeneration
+                                  ? '${p.rows.length} values'
+                                  : '${p.rows.length} recipients',
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
@@ -51,11 +53,12 @@ class DataSheetView extends GetView<DataSheetController> {
                             onPressed: p.headers.isEmpty ? null : c.clearData,
                             icon: const AppIcon('delete'),
                           ),
-                          IconButton(
-                            tooltip: 'Import Excel, CSV or TSV',
-                            onPressed: c.busy.value ? null : c.import,
-                            icon: const AppIcon('download'),
-                          ),
+                          if (!p.isCodeGeneration)
+                            IconButton(
+                              tooltip: 'Import Excel, CSV or TSV',
+                              onPressed: c.busy.value ? null : c.import,
+                              icon: const AppIcon('download'),
+                            ),
                         ],
                       ),
                     ),
@@ -65,16 +68,34 @@ class DataSheetView extends GetView<DataSheetController> {
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         children: [
+                          if (p.isCodeGeneration) ...[
+                            FilledButton.tonalIcon(
+                              onPressed: c.busy.value ? null : c.import,
+                              icon: const AppIcon('download', size: 18),
+                              label: const Text('Upload'),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           TextButton.icon(
-                            onPressed: () => openCodeSource(c, 'paste'),
+                            onPressed:
+                                c.busy.value
+                                    ? null
+                                    : () => openCodeSource(c, 'paste'),
                             icon: const AppIcon('text', size: 18),
-                            label: const Text('Paste list'),
+                            label: Text(
+                              p.isCodeGeneration ? 'Paste' : 'Paste list',
+                            ),
                           ),
                           const SizedBox(width: 8),
                           TextButton.icon(
-                            onPressed: () => openCodeSource(c, 'sequence'),
+                            onPressed:
+                                c.busy.value
+                                    ? null
+                                    : () => openCodeSource(c, 'sequence'),
                             icon: const AppIcon('add', size: 18),
-                            label: const Text('Auto sequence'),
+                            label: Text(
+                              p.isCodeGeneration ? 'Sequence' : 'Auto sequence',
+                            ),
                           ),
                         ],
                       ),
@@ -207,7 +228,10 @@ class DataSheetView extends GetView<DataSheetController> {
                           children: [
                             Expanded(
                               child: Text(
-                                c.mappedColumns.contains(c.activeColumn.value)
+                                !p.isCodeGeneration &&
+                                        c.mappedColumns.contains(
+                                          c.activeColumn.value,
+                                        )
                                     ? '${c.activeColumn.value} · used in design'
                                     : c.activeColumn.value,
                                 style: TextStyle(
@@ -216,17 +240,19 @@ class DataSheetView extends GetView<DataSheetController> {
                                 ),
                               ),
                             ),
-                            TextButton(
-                              onPressed:
-                                  c.activeColumn.isEmpty
-                                      ? null
-                                      : () => c.mapColumn(c.activeColumn.value),
-                              child: Text(
-                                p.isCodeGeneration
-                                    ? 'Add text'
-                                    : 'Use in design',
+                            if (!p.isCodeGeneration)
+                              TextButton(
+                                onPressed:
+                                    c.activeColumn.isEmpty
+                                        ? null
+                                        : () =>
+                                            c.mapColumn(c.activeColumn.value),
+                                child: Text(
+                                  p.isCodeGeneration
+                                      ? 'Add text'
+                                      : 'Use in design',
+                                ),
                               ),
-                            ),
                             IconButton(
                               tooltip: 'Edit column',
                               onPressed:
@@ -509,8 +535,14 @@ class DataSheetView extends GetView<DataSheetController> {
             onPressed:
                 controller.flow.p.activeRows.isEmpty
                     ? null
-                    : () => controller.flow.go(2),
-            child: const Text('Next: Design'),
+                    : () => controller.flow.go(
+                      controller.flow.p.isCodeGeneration ? 3 : 2,
+                    ),
+            child: Text(
+              controller.flow.p.isCodeGeneration
+                  ? 'Next: Preview'
+                  : 'Next: Design',
+            ),
           ),
         );
       }),

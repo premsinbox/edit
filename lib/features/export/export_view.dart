@@ -5,6 +5,7 @@ import '../../core/widgets/flow_scaffold.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/option_pill.dart';
 import 'page_picker.dart';
+import 'code_page_picker.dart';
 import 'output_options.dart';
 import '../preview/generation_history.dart';
 import '../../data/services/export_share_service.dart';
@@ -17,11 +18,22 @@ class ExportView extends GetView<ExportController> {
   String _failure(ExportController c, MapEntry<String, String> entry) =>
       '${c.flow.p.rows.where((r) => r.id == entry.key).firstOrNull?.cells.values.firstOrNull ?? 'Page'}: ${entry.value}';
   Future<void> choosePages() async {
-    final ids = await openPagePicker(
-      controller.flow.p.activeRows,
-      controller.flow.selectedPages.toSet(),
-    );
-    if (ids == null || controller.isClosed) return;
+    final project = controller.flow.p;
+    final ids =
+        project.isCodeGeneration
+            ? await openCodePagePicker(
+              project,
+              controller.flow.selectedPages.toSet(),
+            )
+            : await openPagePicker(
+              project.activeRows,
+              controller.flow.selectedPages.toSet(),
+            );
+    if (ids == null ||
+        controller.isClosed ||
+        !identical(controller.flow.project.value, project)) {
+      return;
+    }
     controller.flow.selectedPages.assignAll(ids);
     controller.change(() => controller.settings.selected = true);
   }
@@ -49,13 +61,6 @@ class ExportView extends GetView<ExportController> {
   @override
   Widget build(BuildContext context) => FlowScaffold(
     title: 'Export your images',
-    actions: [
-      IconButton(
-        tooltip: 'Generation history',
-        onPressed: () => openGenerationHistory(controller.flow),
-        icon: const AppIcon('history'),
-      ),
-    ],
     body: Obx(() {
       controller.revision.value;
       controller.flow.revision.value;
@@ -282,7 +287,9 @@ class ExportView extends GetView<ExportController> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${c.pageCount} pages ready to create',
+            c.flow.p.isCodeGeneration
+                ? '${c.pageCount} codes · ${c.outputPageCount} ${s.format.startsWith('pdf') ? 'print pages' : 'files'}'
+                : '${c.pageCount} pages ready to create',
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
@@ -297,7 +304,10 @@ class ExportView extends GetView<ExportController> {
                       'svg': 'SVG · vector',
                       'jpg': 'JPG',
                       'pdf': 'PDF · combined',
-                      'pdf-single': 'PDF · per page',
+                      'pdf-single':
+                          c.flow.p.isCodeGeneration
+                              ? 'PDF · each sheet'
+                              : 'PDF · per page',
                     }.entries)
                   OptionPill(
                     label: e.value,
@@ -323,7 +333,9 @@ class ExportView extends GetView<ExportController> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Only selected pages'),
               subtitle: Text(
-                '${c.selectedCount} selected · ${c.flow.p.activeRows.length} total',
+                c.flow.p.isCodeGeneration
+                    ? '${c.selectedCount} codes selected · ${c.flow.p.activeRows.length} total'
+                    : '${c.selectedCount} selected · ${c.flow.p.activeRows.length} total',
               ),
               value: s.selected,
               onChanged: (v) {
@@ -341,9 +353,7 @@ class ExportView extends GetView<ExportController> {
             ),
           ]),
           if (c.flow.p.isCodeGeneration)
-            section(context, 'Production output', [
-              OutputOptions(controller: c),
-            ])
+            section(context, 'Print layout', [OutputOptions(controller: c)])
           else
             section(context, 'Size & clarity', [
               DropdownButtonFormField<String>(
@@ -408,6 +418,10 @@ class ExportView extends GetView<ExportController> {
               OutputOptions(controller: c),
             ]),
           section(context, 'Files', [
+            TextButton(
+              onPressed: () => openGenerationHistory(c.flow),
+              child: const Text('Previous exports'),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const AppIcon('file'),
@@ -448,7 +462,11 @@ class ExportView extends GetView<ExportController> {
                                     controller.settings.customHeight <= 0)
                         ? null
                         : () => controller.run(),
-                child: Text('Create ${controller.pageCount} pages'),
+                child: Text(
+                  controller.flow.p.isCodeGeneration
+                      ? 'Create ${controller.outputPageCount} ${controller.settings.format.startsWith('pdf') ? 'print page${controller.outputPageCount == 1 ? '' : 's'}' : 'file${controller.outputPageCount == 1 ? '' : 's'}'}'
+                      : 'Create ${controller.pageCount} pages',
+                ),
               ),
             ),
           );

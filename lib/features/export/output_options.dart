@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../domain/entities/code_options.dart';
 import '../../core/widgets/option_pill.dart';
 import 'export_controller.dart';
-import 'code_layout_form.dart';
+import 'code_layout_controls.dart';
 
 class OutputOptions extends StatelessWidget {
   const OutputOptions({super.key, required this.controller});
@@ -14,26 +14,25 @@ class OutputOptions extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Label size & print layout',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 16),
-          CodeLayoutForm(
-            layout: p.codeLayout,
-            onChanged: (layout) {
-              c.flow.change(() {
-                p.codeLayout = layout;
-                if (layout.widthMm > 0 && layout.heightMm > 0) {
-                  p.ratio = layout.widthMm / layout.heightMm;
-                }
-              });
-              c.change(() => s.dpi = layout.dpi);
-            },
+          CodeLayoutChoices(flow: c.flow),
+          const SizedBox(height: 12),
+          Text(printLayoutLabel(p.codeLayout)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final dpi in [150, 300, 600])
+                OptionPill(
+                  label: '$dpi DPI',
+                  selected: p.codeLayout.dpi == dpi,
+                  onTap: () => c.flow.change(() => p.codeLayout.dpi = dpi),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           const Text(
-            'PNG and SVG contain one code/design each. Combined PDF uses the selected sheet or roll layout.',
+            'PDF uses this print layout. PNG and SVG save one code per file.',
             style: TextStyle(fontSize: 12),
           ),
           SwitchListTile(

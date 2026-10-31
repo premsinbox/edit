@@ -33,7 +33,11 @@ class ExportController extends GetxController {
   final printing = false.obs;
   CodeLayout? historyLayout;
   double? historyPrintWidthMm, historyPrintHeightMm;
-  late Worker _selection;
+  late Worker _selection, _layoutChanges;
+  int get outputPageCount =>
+      flow.p.isCodeGeneration && settings.format.startsWith('pdf')
+          ? (pageCount / flow.p.codeLayout.capacity.clamp(1, 1000)).ceil()
+          : pageCount;
   int get selectedCount =>
       flow.p.activeRows.where((r) => flow.selectedPages.contains(r.id)).length;
   int get pageCount =>
@@ -42,6 +46,16 @@ class ExportController extends GetxController {
   void onInit() {
     super.onInit();
     settings.selected = selectedCount > 0;
+    if (flow.p.isCodeGeneration) {
+      settings.format = 'pdf';
+      settings.zip = false;
+    }
+    _layoutChanges = ever(flow.revision, (_) {
+      if (flow.project.value != null && flow.p.isCodeGeneration) {
+        settings.dpi = flow.p.codeLayout.dpi;
+        revision.value++;
+      }
+    });
     if (flow.p.isCodeGeneration || flow.p.codeLayout.customCertificate) {
       settings.dpi = flow.p.codeLayout.dpi;
     }
@@ -350,6 +364,7 @@ class ExportController extends GetxController {
   @override
   void onClose() {
     _selection.dispose();
+    _layoutChanges.dispose();
     _outputs.dispose();
     service.cancelled = true;
     super.onClose();
