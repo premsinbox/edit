@@ -25,6 +25,7 @@ class ExportController extends GetxController {
 
   final flow = Get.find<ProjectFlowController>();
   final settings = ExportSettings();
+  final destination = 'printing'.obs;
   final service = ExportService();
   final busy = false.obs, done = 0.obs, total = 0.obs, revision = 0.obs;
   final result = Rxn<ExportResult>();
@@ -36,12 +37,62 @@ class ExportController extends GetxController {
   late Worker _selection, _layoutChanges;
   int get outputPageCount =>
       flow.p.isCodeGeneration && settings.format.startsWith('pdf')
-          ? (pageCount / flow.p.codeLayout.capacity.clamp(1, 1000)).ceil()
+          ? (pageCount / outputLayout.capacity.clamp(1, 1000)).ceil()
           : pageCount;
   int get selectedCount =>
       flow.p.activeRows.where((r) => flow.selectedPages.contains(r.id)).length;
   int get pageCount =>
       settings.selected ? selectedCount : flow.p.activeRows.length;
+  CodeLayout get outputLayout {
+    final source = flow.p.codeLayout,
+        layout = CodeLayout.fromJson(source.toJson());
+    final widthMm = source.widthMm, heightMm = source.heightMm;
+    layout.dpi = settings.dpi;
+    if (layout.unit == 'px') {
+      layout.width = CodeLayout.fromMm(widthMm, 'px', layout.dpi);
+      layout.height = CodeLayout.fromMm(heightMm, 'px', layout.dpi);
+    }
+    if (destination.value == 'mobile') layout.layout = 'single';
+    layout.scanEach = settings.scanEach;
+    return layout;
+  }
+
+  void chooseDestination(String value) {
+    if (!['mobile', 'printing'].contains(value) ||
+        busy.value ||
+        flow.navigationLocked ||
+        saving.value ||
+        sharing.value ||
+        printing.value) {
+      return;
+    }
+    final oldDpi = settings.dpi;
+    destination.value = value;
+    settings.zip = false;
+    if (value == 'mobile') {
+      settings.format = 'png';
+      settings.longEdge = 1920;
+      settings.dpi = 150;
+    } else {
+      settings.format = 'pdf';
+      settings.longEdge = 0;
+      settings.dpi =
+          flow.p.isCodeGeneration || flow.p.codeLayout.customCertificate
+              ? flow.p.codeLayout.dpi
+              : 300;
+      if (!flow.p.isCodeGeneration && !settings.customSize) {
+        settings.paper = flow.p.ratio >= 1 ? 'A4 landscape' : 'A4 portrait';
+      }
+    }
+    if (settings.customSize &&
+        settings.unit == 'px' &&
+        oldDpi != settings.dpi) {
+      settings.customWidth *= settings.dpi / oldDpi;
+      settings.customHeight *= settings.dpi / oldDpi;
+    }
+    revision.value++;
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -51,10 +102,7 @@ class ExportController extends GetxController {
       settings.zip = false;
     }
     _layoutChanges = ever(flow.revision, (_) {
-      if (flow.project.value != null && flow.p.isCodeGeneration) {
-        settings.dpi = flow.p.codeLayout.dpi;
-        revision.value++;
-      }
+      if (flow.project.value != null) revision.value++;
     });
     if (flow.p.isCodeGeneration || flow.p.codeLayout.customCertificate) {
       settings.dpi = flow.p.codeLayout.dpi;
@@ -65,6 +113,8 @@ class ExportController extends GetxController {
       settings.customHeight = flow.p.codeLayout.height;
       settings.unit = flow.p.codeLayout.unit;
     }
+    settings.scanEach = flow.p.codeLayout.scanEach;
+    chooseDestination(flow.p.isCodeGeneration ? 'printing' : 'mobile');
     _outputs = ever(result, (_) {
       saved.value = false;
       refreshShareTargets();
@@ -86,6 +136,9 @@ class ExportController extends GetxController {
     historyPrintWidthMm = (entry['printWidthMm'] as num?)?.toDouble();
     historyPrintHeightMm = (entry['printHeightMm'] as num?)?.toDouble();
     settings.format = entry['format'] ?? 'pdf';
+    destination.value =
+        entry['destination'] ??
+        (settings.format.startsWith('pdf') ? 'printing' : 'mobile');
     result.value = ExportResult(
       List<String>.from(entry['files'] ?? []),
       {},
@@ -96,7 +149,7 @@ class ExportController extends GetxController {
 
   void change(void Function() edit) {
     edit();
-    if (!flow.p.isCodeGeneration) {
+    if (!flow.p.isCodeGeneration && destination.value == 'printing') {
       final layout = flow.p.codeLayout;
       if (layout.customCertificate != settings.customSize ||
           (settings.customSize &&
@@ -136,6 +189,7 @@ class ExportController extends GetxController {
       await WidgetsBinding.instance.endOfFrame;
       if (cancelling.value || isClosed) return;
       final snapshot = Project.fromJson(flow.p.toJson());
+      if (snapshot.isCodeGeneration) snapshot.codeLayout = outputLayout;
       final rows =
           snapshot.activeRows
               .where(
@@ -177,10 +231,22 @@ class ExportController extends GetxController {
       }
       final output = result.value;
       if (output != null && output.files.isNotEmpty) {
+        historyLayout = CodeLayout.fromJson(snapshot.codeLayout.toJson());
+        historyPrintWidthMm =
+            snapshot.isCodeGeneration
+                ? snapshot.codeLayout.pageWidth
+                : ExportDimensions.inches(snapshot, settings).$1 * 25.4;
+        historyPrintHeightMm =
+            snapshot.isCodeGeneration
+                ? snapshot.codeLayout.pageHeight
+                : ExportDimensions.inches(snapshot, settings).$2 * 25.4;
+      }
+      if (output != null && output.files.isNotEmpty) {
         flow.change(() {
           flow.p.generationHistory.insert(0, {
             'created': DateTime.now().toIso8601String(),
             'format': settings.format,
+            'destination': destination.value,
             'count': output.completedRows.length,
             'files': output.files,
             'pageFiles': output.pageFiles,

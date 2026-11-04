@@ -1,3 +1,4 @@
+import 'package:bulk_certificate_editor/core/widgets/bento_widgets.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -988,7 +989,7 @@ void main() {
     (tester) async {
       await open(tester, '/export');
       final c = Get.find<ExportController>();
-      await tester.tap(find.byType(SwitchListTile).first);
+      await tester.tap(find.byType(AppSwitchTile).first);
       await tester.pumpAndSettle();
       expect(find.text('Choose pages'), findsWidgets);
       await tester.tap(find.byType(CheckboxListTile).first);
@@ -1058,7 +1059,7 @@ void main() {
       await tester.tap(find.text('Export again'));
       await tester.pumpAndSettle();
       expect(c.result.value, isNull);
-      expect(find.text('File format'), findsOneWidget);
+      expect(find.text('Export as & pages'), findsOneWidget);
       expect(c.shareTargets, isEmpty);
     },
   );

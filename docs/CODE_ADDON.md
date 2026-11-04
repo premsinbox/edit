@@ -1,5 +1,8 @@
 # Bulk QR and barcode addon — updated October 31, 2026
 
+November 4 update: the dashboard groups QR/barcodes into one category beside Certificates/images. Custom layout changes show a live draft preview before Apply. Mobile/Printing Export recommendations are local output settings and preserve the document's Preview layout. Layout choices appear only in Preview; formats and page selection share a card in Export. Test AdMob placements reuse the existing screens; see [ADS.md](ADS.md). Existing certificate models, APIs, generation and editing remain in the same pipeline.
+
+
 ## Compatibility and structure
 
 This extends the existing GetX / Drift certificate workflow. It adds no independent generator module or database migration. Projects default to `generationMode: certificate`; legacy QR layers default to `code.enabled: false` and retain QrValidator/QrPainter and existing PNG/PDF export behavior. Existing JSON, data import, overrides, selection, backup, undo/redo, filenames and Save/Share remain in use. Added fields are stored in the existing project JSON.

@@ -12,6 +12,8 @@ import '../export/code_page_picker.dart';
 import 'preview_controller.dart';
 import 'production_workspace.dart';
 import 'filename_sheet.dart';
+import '../ads/ad_placements.dart';
+import '../ads/ad_policy.dart';
 
 class CodePrintPreview extends StatelessWidget {
   const CodePrintPreview({super.key, required this.controller});
@@ -70,6 +72,10 @@ class CodePrintPreview extends StatelessWidget {
               : active.where((r) => selected.contains(r.id)).toList();
       final capacity = layout.capacity.clamp(1, 1000),
           pages = (rows.length / capacity).ceil();
+      final adPages = AdListIndex(
+        pages,
+        every: adPlacementsEnabled && pages > 0 ? (pages < 2 ? 1 : 2) : 0,
+      );
       return CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
@@ -169,8 +175,18 @@ class CodePrintPreview extends StatelessWidget {
             )
           else
             SliverList.builder(
-              itemCount: pages,
-              itemBuilder: (context, page) {
+              itemCount: adPages.count,
+              itemBuilder: (context, position) {
+                if (adPages.isAd(position)) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SponsoredCard(
+                      key: ValueKey('preview-${p.id}-$position'),
+                      placement: 'preview-${p.id}-$position',
+                    ),
+                  );
+                }
+                final page = adPages.dataIndex(position);
                 final batch = rows.sublist(
                   page * capacity,
                   ((page + 1) * capacity).clamp(0, rows.length),

@@ -1,5 +1,5 @@
 name: bulk_certificate_editor
-description: Offline bulk certificates, badges and cards with free open-source packages.
+description: Local-first bulk certificates, images, QR codes and barcodes with free packages.
 publish_to: 'none'
 version: 1.0.0+1
 environment:
@@ -23,6 +23,7 @@ dependencies:
   qr_flutter: ^4.1.0
   barcode: 2.2.9
   zxing_lib: ^1.1.4
+  google_mobile_ads: 9.2.0
   share_plus: ^12.0.1
   image: 4.3.0
   flutter_colorpicker: ^1.1.0

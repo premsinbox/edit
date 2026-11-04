@@ -18,8 +18,8 @@ class SplashView extends GetView<SplashController> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final bg = dark ? const Color(0xFF111B21) : Colors.white;
-    final bulk = dark ? const Color(0xFF00A884) : const Color(0xFF008069);
-    const image = Color(0xFF25D366);
+    final bulk = dark ? const Color(0xFF66DCE0) : const Color(0xFF007D85);
+    const image = Color(0xFF3FCBD0);
 
     return Scaffold(
       backgroundColor: bg,

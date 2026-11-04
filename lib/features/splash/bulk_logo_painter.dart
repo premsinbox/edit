@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 /// Total length of the splash animation in milliseconds.
 const int kSplashMs = 4000;
 
-const Color _teal = Color(0xFF008069);
-const Color _green = Color(0xFF25D366);
+const Color _teal = Color(0xFF007D85);
+const Color _green = Color(0xFF3FCBD0);
 const Radius _r8 = Radius.circular(8);
 
 const Rect _rPaper3 = Rect.fromLTWH(146, 54, 120, 88);

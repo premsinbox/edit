@@ -2,47 +2,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class AppTheme {
-  static const green = Color(0xff25d366),
-      teal = Color(0xff008069),
-      highlight = Color(0xffd9fdd3),
-      ink = Color(0xff111b21),
-      muted = Color(0xff667781),
-      surface = Color(0xfff0f2f5),
-      divider = Color(0xffe9edef),
-      canvas = Color(0xffefeae2);
+  static const green = Color(0xff3fcbd0),
+      teal = Color(0xff007d85),
+      highlight = Color(0xffd8f5f5),
+      ink = Color(0xff102125),
+      muted = Color(0xff60787d),
+      surface = Color(0xfff1f6f7),
+      divider = Color(0xffe3edef),
+      canvas = Color(0xffe9f2f3);
   static ThemeData build(bool dark) {
     final colors = ColorScheme.fromSeed(
       seedColor: teal,
       brightness: dark ? Brightness.dark : Brightness.light,
     ).copyWith(
-      primary: dark ? const Color(0xff00a884) : teal,
-      primaryContainer: dark ? const Color(0xff164b3e) : highlight,
-      onPrimaryContainer: dark ? highlight : const Color(0xff005440),
+      primary: dark ? const Color(0xff66dce0) : teal,
+      primaryContainer: dark ? const Color(0xff173e43) : highlight,
+      onPrimaryContainer: dark ? highlight : const Color(0xff124b52),
       secondary: green,
       error: dark ? const Color(0xffffb4ab) : const Color(0xffba1a1a),
-      surface: dark ? const Color(0xff172329) : Colors.white,
-      onSurface: dark ? const Color(0xffe9edef) : ink,
-      onSurfaceVariant: dark ? const Color(0xffa8b6bc) : muted,
-      surfaceContainerLowest: dark ? const Color(0xff111b21) : Colors.white,
+      surface: dark ? const Color(0xff172a30) : Colors.white,
+      onSurface: dark ? const Color(0xffe3edef) : ink,
+      onSurfaceVariant: dark ? const Color(0xffa9c1c6) : muted,
+      surfaceContainerLowest: dark ? const Color(0xff102125) : Colors.white,
       surfaceContainerLow:
-          dark ? const Color(0xff1b282e) : const Color(0xfff5f7f6),
+          dark ? const Color(0xff1c3036) : const Color(0xfff5f9f9),
       surfaceContainer:
-          dark ? const Color(0xff202c33) : const Color(0xfff0f3f2),
+          dark ? const Color(0xff22383e) : const Color(0xffedf5f5),
       surfaceContainerHigh:
-          dark ? const Color(0xff26353d) : const Color(0xffeaf0ed),
+          dark ? const Color(0xff2a4148) : const Color(0xffe8f2f3),
       surfaceContainerHighest:
-          dark ? const Color(0xff304149) : const Color(0xffe4ebe7),
-      outlineVariant: dark ? const Color(0xff34454d) : const Color(0xffdfe7e2),
-      outline: dark ? const Color(0xff81959f) : const Color(0xff7e9288),
+          dark ? const Color(0xff304b53) : const Color(0xffe0edef),
+      outlineVariant: dark ? const Color(0xff37515a) : const Color(0xffd6e6e8),
+      outline: dark ? const Color(0xff8aa7b0) : const Color(0xff718c92),
     );
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(20),
     );
     return ThemeData(
       useMaterial3: true,
       fontFamily: 'Inter',
       colorScheme: colors,
-      scaffoldBackgroundColor: dark ? ink : Colors.white,
+      scaffoldBackgroundColor: dark ? ink : surface,
       textTheme: TextTheme(
         headlineSmall: TextStyle(
           fontSize: 24,
@@ -103,11 +103,12 @@ class AppTheme {
         shape: shape,
         elevation: 3,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: teal,
-        foregroundColor: Colors.white,
-        toolbarHeight: 48,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? ink : surface,
+        foregroundColor: colors.onSurface,
+        toolbarHeight: 56,
+        systemOverlayStyle:
+            dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: false,
       ),
@@ -119,11 +120,11 @@ class AppTheme {
         filled: true,
         fillColor: colors.surfaceContainerLow,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           borderSide: BorderSide(color: colors.primary, width: 1.2),
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -154,7 +155,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         showCheckmark: false,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
         side: BorderSide(color: colors.outlineVariant),
         backgroundColor: colors.surfaceContainerLow,
         selectedColor: colors.primaryContainer,

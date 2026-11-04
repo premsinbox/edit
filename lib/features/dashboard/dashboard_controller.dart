@@ -45,10 +45,16 @@ class DashboardController extends GetxController {
           .where(
             (p) =>
                 (p.trashed != null) == trash.value &&
-                p.generationMode == generationMode.value &&
+                (generationMode.value == 'certificate'
+                    ? !p.isCodeGeneration
+                    : p.isCodeGeneration) &&
                 p.name.toLowerCase().contains(query.value.toLowerCase()),
           )
           .toList();
+  int categoryCount(bool codes) =>
+      projects
+          .where((p) => p.trashed == null && p.isCodeGeneration == codes)
+          .length;
   bool _creating = false, _opening = false, _restoring = false;
   final _actions = <String>{};
   Future<void> create() async {

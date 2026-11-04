@@ -1,6 +1,19 @@
-# Verification — October 31, 2026
+# Verification — November 4, 2026
 
 Toolchain: Flutter 3.41.2 stable, Dart 3.11.0.
+
+## November 4 bento UI and AdMob test integration
+
+- Final complete suite: **424 tests passed**. Static analysis: **No issues found**. Android release-mode ARM64 build passed. No physical-device tests were run, following the user's automated-check preference; iOS was not built.
+- Dashboard has two categories and correctly includes old QR and barcode projects in the same category. Theme, pill segments, code-size highlight, source action cards, iOS-style switches and light/dark status bars share the aqua palette. Code Setup preserves Undo/Redo beside its heading and optional tools below.
+- Both Custom layout entry points (Preview and production workspace) use the same live draft thumbnail. Regressions verify draft isolation/Cancel/Apply, keystroke updates, keyboard focus and landscape keyboard visibility. Captures under `build/deliverables/bento-ui/` were visually reviewed for dashboard, Setup, Data, Export and live layout sheets.
+- Mobile/Printing presets select PNG/PDF respectively, preserve the Preview layout, keep physical dimensions when changing pixel-unit DPI, and protect existing certificate custom sizes. Export combines format/pages in one card, shows layout read-only, retains selected-page behavior and Save/Share/app shortcuts. Existing six-code-type validation, 1000-code SVG ZIP, vector PDF sheets, print dispatch, cancellation and certificate regressions remain passing.
+- Ad policy tests cover eligible transitions, keyboard/background/busy exclusions, session/cooldown limits and exact list indexing. Mocked native callbacks verify hidden routes release their ad slots and late callbacks cannot dispose the next screen's ad. Tests also cover SDK absence/no-ready rendering, navigation failure/repeated-tap guards, native allocation/retry limits and the required Settings privacy entry. These tests do not claim Google ad serving/fill or consent UI was exercised on a phone.
+- `google_mobile_ads 9.2.0` adds five free Dart packages including its webview dependencies; prior package pins are retained. SDK/native notices and the local privacy policy were updated. Sample Google app/ad IDs are the defaults; no live publisher credentials are included. See `docs/ADS.md`.
+- Native SDK Kotlin metadata requires updated tooling: Kotlin 2.3.21, AGP 8.13.2 and Gradle 8.13. The existing splash plugin's compile API is aligned at 36. Final manifest preserves minSdk 24 / targetSdk 36 and contains the official sample AdMob application ID.
+- APK: **23,130,872 bytes (23.1 MB)**, ARM64 only, compressed native libraries, all **21 TTF fonts** retained. It is about 3.0 MB larger than the previous 20.2 MB code-flow APK, with AdMob now included. ZIP integrity and Android v2 signature verified. Signing remains the existing development key, so this is an installable test build, not a store-signed release.
+
+Final logs: `bento-full-tests.txt`, `bento-final-analysis.txt`, `bento-final-build.txt`, `bento-signature.txt`, `bento-apk-manifest.txt` and `bento-delivery-report.json` under `build/deliverables/`. Delivery: `BulkImage-bento-admob-test.apk` and refreshed `BulkImage-source.zip`; the prior source is preserved as `BulkImage-minimal-code-flow-source.zip`.
 
 ## October 31 minimalist code flow verification
 

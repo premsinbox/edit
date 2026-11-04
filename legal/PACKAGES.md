@@ -28,8 +28,16 @@ The app uses the free public packages below. No premium package or paid icon/fon
 | [zxing_lib](https://pub.dev/packages/zxing_lib/versions/1.1.4) | 1.1.4 | Apache-2.0 |
 | [xml](https://pub.dev/packages/xml/versions/6.6.1) | 6.6.1 | MIT |
 
+| [google_mobile_ads](https://pub.dev/packages/google_mobile_ads/versions/9.2.0) | 9.2.0 | Apache-2.0 |
+| [webview_flutter](https://pub.dev/packages/webview_flutter/versions/4.14.1) (transitive) | 4.14.1 | BSD-3-Clause |
+| [webview_flutter_android](https://pub.dev/packages/webview_flutter_android/versions/4.12.0) (transitive) | 4.12.0 | BSD-3-Clause |
+| [webview_flutter_platform_interface](https://pub.dev/packages/webview_flutter_platform_interface/versions/2.15.1) (transitive) | 2.15.1 | BSD-3-Clause |
+| [webview_flutter_wkwebview](https://pub.dev/packages/webview_flutter_wkwebview/versions/3.25.1) (transitive) | 3.25.1 | BSD-3-Clause |
+
 Bundled fonts come from the Google Fonts repository and use the SIL Open Font License 1.1. Each font has its own `*-OFL.txt` beside the file under `assets/fonts/`. User-imported fonts remain subject to their own licenses.
 
 Compatibility pins: Drift 2.28.2 uses SQLite 2.x plus sqlite3_flutter_libs; path_provider_foundation 2.4.1 avoids Xcode-only native asset hooks during tests on the development host. Excel 4.0.6 requires archive 3.x, so image is pinned to compatible 4.3.0.
 
 Copies of direct-package license notices are included in `legal/packages/`.
+
+AdMob is integrated with Google’s sample test IDs by default. Its Flutter package is free and Apache-2.0 licensed; the native Google Mobile Ads SDK and service are governed by Google’s terms. No paid package is required.

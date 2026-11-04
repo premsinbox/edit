@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'preview_controller.dart';
 import 'code_print_preview.dart';
+import '../ads/ad_placements.dart';
 import 'filename_sheet.dart';
 import 'production_workspace.dart';
 import 'generation_history.dart';
@@ -90,6 +91,14 @@ class PreviewView extends GetView<PreviewController> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SponsoredCard(
+                      placement: 'certificate-preview-${controller.flow.p.id}',
                     ),
                   ),
                 ),

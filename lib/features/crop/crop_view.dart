@@ -1,3 +1,4 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -252,7 +253,7 @@ class CropView extends GetView<CropController> {
                                   ],
                                 ),
                               ),
-                              SwitchListTile(
+                              AppSwitchTile(
                                 dense: true,
                                 title: const Text(
                                   'Apply crop to all images',

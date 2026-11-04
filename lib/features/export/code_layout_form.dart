@@ -1,3 +1,4 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/app_icon.dart';
 import '../../domain/entities/project.dart';
@@ -117,7 +118,7 @@ class _CodeLayoutFormState extends State<CodeLayoutForm> {
           onChanged: (v) => edit((l) => l.layout = v!),
         ),
         if (draft.layout == 'sheet') ...[
-          SwitchListTile(
+          AppSwitchTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Fit codes to page'),
             subtitle: const Text('Keep proportions while filling each cell'),

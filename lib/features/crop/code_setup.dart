@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../../domain/entities/project.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/bento_widgets.dart';
 import '../../data/services/code_service.dart';
 import '../editor/project_flow_controller.dart';
 import '../editor/code_style_sheet.dart';
@@ -212,9 +213,14 @@ class _CodeSetupState extends State<CodeSetup> {
               ),
             ),
             IconButton(
-              tooltip: 'More options',
-              onPressed: more,
-              icon: const AppIcon('more'),
+              tooltip: 'Undo',
+              onPressed: widget.flow.canUndo ? widget.flow.undo : null,
+              icon: const AppIcon('undo'),
+            ),
+            IconButton(
+              tooltip: 'Redo',
+              onPressed: widget.flow.canRedo ? widget.flow.redo : null,
+              icon: const AppIcon('redo'),
             ),
           ],
         ),
@@ -297,11 +303,15 @@ class _CodeSetupState extends State<CodeSetup> {
             layer.locked ? null : type,
           ),
           const Divider(height: 1),
-          option(
-            'crop',
-            'Code size',
-            codeSizeLabel(layout),
-            () => openCodeLayout(widget.flow, sheets: false),
+          BentoCard(
+            highlighted: true,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: option(
+              'crop',
+              'Code size',
+              codeSizeLabel(layout),
+              () => openCodeLayout(widget.flow, sheets: false),
+            ),
           ),
           const Divider(height: 1),
           option(
@@ -311,6 +321,13 @@ class _CodeSetupState extends State<CodeSetup> {
             layer.locked ? null : appearance,
           ),
         ],
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const AppIcon('settings'),
+          title: const Text('More tools'),
+          trailing: const AppIcon('next', size: 18),
+          onTap: more,
+        ),
         if (layout.error != null)
           Padding(
             padding: const EdgeInsets.only(top: 16),

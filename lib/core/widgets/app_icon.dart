@@ -43,6 +43,8 @@ class AppIcon extends StatelessWidget {
       'unlock' => HugeIcons.strokeRoundedSquareUnlock01,
       'delete' => HugeIcons.strokeRoundedDelete02,
       'copy' => HugeIcons.strokeRoundedCopy01,
+      'upload' => HugeIcons.strokeRoundedUpload01,
+      'mobile' => HugeIcons.strokeRoundedSmartPhone01,
       'download' => HugeIcons.strokeRoundedDownload01,
       'share' => HugeIcons.strokeRoundedShare01,
       'close' => HugeIcons.strokeRoundedCancel01,

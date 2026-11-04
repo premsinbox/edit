@@ -1,5 +1,7 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'package:flutter/material.dart';
 import '../../domain/entities/code_options.dart';
+import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/option_pill.dart';
 import 'export_controller.dart';
 import 'code_layout_controls.dart';
@@ -14,42 +16,57 @@ class OutputOptions extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CodeLayoutChoices(flow: c.flow),
-          const SizedBox(height: 12),
-          Text(printLayoutLabel(p.codeLayout)),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final dpi in [150, 300, 600])
-                OptionPill(
-                  label: '$dpi DPI',
-                  selected: p.codeLayout.dpi == dpi,
-                  onTap: () => c.flow.change(() => p.codeLayout.dpi = dpi),
-                ),
-            ],
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: AppIcon(
+              c.destination.value == 'mobile' ? 'mobile' : 'print',
+            ),
+            title: Text(
+              c.destination.value == 'mobile'
+                  ? 'One image per code'
+                  : 'Layout from Preview',
+            ),
+            subtitle: Text(
+              c.destination.value == 'mobile'
+                  ? '${s.format.startsWith('pdf') ? 'PDF' : s.format.toUpperCase()} · ${s.longEdge} px longest edge'
+                  : printLayoutLabel(c.outputLayout),
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'PDF uses this print layout. PNG and SVG save one code per file.',
-            style: TextStyle(fontSize: 12),
-          ),
-          SwitchListTile(
+          if (c.destination.value == 'printing') ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final dpi in [150, 300, 600])
+                  OptionPill(
+                    label: '$dpi DPI',
+                    selected: s.dpi == dpi,
+                    onTap: () => c.change(() => s.dpi = dpi),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Change sheet layout in Preview.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+          AppSwitchTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Scan-check every code'),
             subtitle: const Text(
               'Digital decoding at export size. Large batches take longer.',
             ),
-            value: p.codeLayout.scanEach,
-            onChanged: (v) => c.flow.change(() => p.codeLayout.scanEach = v),
+            value: s.scanEach,
+            onChanged: (v) => c.change(() => s.scanEach = v),
           ),
         ],
       );
     }
     return Column(
       children: [
-        SwitchListTile(
+        AppSwitchTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Custom output size'),
           value: s.customSize,
@@ -135,7 +152,7 @@ class OutputOptions extends StatelessWidget {
             ),
         ],
         if (p.layers.any((l) => l.isCode))
-          SwitchListTile(
+          AppSwitchTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Scan-check codes before export'),
             value: s.scanEach,

@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'dart:async';
+import 'package:bulk_certificate_editor/data/services/code_sheet_renderer.dart';
+import 'package:bulk_certificate_editor/features/ads/ads_service.dart';
+import 'package:bulk_certificate_editor/features/dashboard/dashboard_controller.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -50,6 +54,23 @@ class AddonMemoryFlow extends ProjectFlowController {
   void touched() {
     p.edited = DateTime.now();
     revision.value++;
+  }
+}
+
+class DeferredNavigationAds extends AdsService {
+  final dismissal = Completer<void>();
+  int calls = 0;
+  @override
+  bool qualifies(
+    int from,
+    int to, {
+    bool keyboard = false,
+    bool busy = false,
+  }) => !keyboard && !busy && to > from;
+  @override
+  Future<void> beforeNavigation() {
+    calls++;
+    return dismissal.future;
   }
 }
 
@@ -305,6 +326,142 @@ void main() {
     },
   );
   testWidgets(
+    'destination recommendations preserve Preview layout and physical pixel dimensions',
+    (tester) async {
+      flow.p.codeLayout
+        ..unit = 'px'
+        ..width = 600
+        ..height = 300
+        ..dpi = 300
+        ..usePreset('3x3');
+      final original = flow.p.codeLayout.toJson();
+      await open(tester, '/export');
+      final c = Get.find<ExportController>();
+      expect(c.destination.value, 'printing');
+      expect(c.settings.format, 'pdf');
+      expect(c.outputLayout.capacity, 9);
+      expect(find.text('3 × 3'), findsNothing);
+      expect(find.text('Custom'), findsNothing);
+      await tester.tap(find.text('Mobile'));
+      await tester.pumpAndSettle();
+      expect(c.settings.format, 'png');
+      expect(c.settings.longEdge, 1920);
+      expect(c.outputLayout.capacity, 1);
+      expect(c.outputLayout.dpi, 150);
+      expect(c.outputLayout.widthMm, closeTo(flow.p.codeLayout.widthMm, .0001));
+      expect(
+        c.outputLayout.heightMm,
+        closeTo(flow.p.codeLayout.heightMm, .0001),
+      );
+      expect(flow.p.codeLayout.toJson(), original);
+      c.busy.value = true;
+      c.chooseDestination('printing');
+      expect(c.destination.value, 'mobile');
+      c.busy.value = false;
+      c.chooseDestination('printing');
+      await tester.pumpAndSettle();
+      expect(c.settings.format, 'pdf');
+      expect(c.outputLayout.capacity, 9);
+      expect(flow.p.codeLayout.toJson(), original);
+    },
+  );
+  testWidgets(
+    'Custom updates live artwork without changing the document before Apply',
+    (tester) async {
+      await open(tester, '/preview');
+      await tester.tap(find.text('Custom'));
+      await tester.pumpAndSettle();
+      final live = find.byKey(const ValueKey('live-layout-preview'));
+      final initial = flow.p.codeLayout.width;
+      expect(live, findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Output width'),
+        '65',
+      );
+      await tester.pump();
+      expect(
+        tester.widget<CodeSheetThumbnail>(live).project.codeLayout.width,
+        65,
+      );
+      expect(flow.p.codeLayout.width, initial);
+      await shot(tester, 'custom-live-preview');
+      expect(
+        identical(tester.widget<CodeSheetThumbnail>(live).project, flow.p),
+        isFalse,
+      );
+      Get.back<void>();
+      await tester.pumpAndSettle();
+      expect(flow.p.codeLayout.width, initial);
+    },
+  );
+  testWidgets('Custom preview stays visible with the landscape keyboard', (
+    tester,
+  ) async {
+    await open(tester, '/preview', size: const Size(844, 390));
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 170);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final width = find.widgetWithText(TextFormField, 'Output width');
+    await tester.ensureVisible(width);
+    await tester.enterText(width, '60');
+    await tester.pump();
+    final live = find.byKey(const ValueKey('live-layout-preview'));
+    expect(
+      tester.widget<CodeSheetThumbnail>(live).project.codeLayout.width,
+      60,
+    );
+    expect(tester.getRect(live).bottom, lessThanOrEqualTo(220));
+    expect(tester.takeException(), isNull);
+    Get.back<void>();
+    await tester.pumpAndSettle();
+  });
+  testWidgets(
+    'ad failure releases the navigation gate and repeated taps navigate once',
+    (tester) async {
+      await open(tester, '/data');
+      final ads =
+          Get.put<AdsService>(DeferredNavigationAds()) as DeferredNavigationAds;
+      flow.go(3);
+      flow.go(4);
+      expect(ads.calls, 1);
+      expect(flow.navigationLocked, isTrue);
+      expect(flow.p.step, 1);
+      ads.dismissal.completeError(StateError('SDK unavailable'));
+      await tester.pumpAndSettle();
+      expect(Get.currentRoute, '/preview');
+      expect(flow.p.step, 3);
+      expect(flow.navigationLocked, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'combined code category includes existing QR and barcode projects',
+    (tester) async {
+      await Get.find<ProjectRepository>().save(
+        Project(id: 'barcodes', name: 'Existing barcodes')
+          ..generationMode = 'barcode',
+      );
+      await Get.find<ProjectRepository>().save(
+        Project(id: 'certificates', name: 'Existing certificates'),
+      );
+      await open(tester, '/');
+      final dashboard = Get.find<DashboardController>();
+      await tester.tap(find.text('QR & barcodes'));
+      await tester.pumpAndSettle();
+      expect(dashboard.filtered.map((p) => p.id).toSet(), {
+        'barcodes',
+        'codes',
+      });
+      expect(dashboard.categoryCount(true), 2);
+      await tester.tap(find.text('Certificates & images'));
+      await tester.pumpAndSettle();
+      expect(dashboard.filtered.map((p) => p.id).toList(), ['certificates']);
+      await shot(tester, 'bento-dashboard');
+    },
+  );
+  testWidgets(
     'custom layout cancels cleanly and keeps the keyboard field stable',
     (tester) async {
       await open(tester, '/preview');
@@ -443,17 +600,21 @@ void main() {
     'dashboard QR and barcode modes create through the existing project flow',
     (tester) async {
       await open(tester, '/');
-      expect(find.text('Certificate'), findsOneWidget);
-      expect(find.text('QR Code'), findsOneWidget);
-      expect(find.text('Barcode'), findsOneWidget);
-      await tester.tap(find.text('Barcode'));
+      expect(find.text('Certificates & images'), findsOneWidget);
+      expect(find.text('QR & barcodes'), findsOneWidget);
+      expect(find.text('Barcode'), findsNothing);
+      await tester.tap(find.text('QR & barcodes'));
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Inventory labels');
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pump();
       await waitFor(tester, () => Get.currentRoute == '/images');
-      expect(flow.p.generationMode, 'barcode');
+      expect(flow.p.generationMode, 'qr');
+      await tester.tap(find.text('Code type'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Code 128'));
+      await tester.pumpAndSettle();
       expect(flow.p.layers.single.type, 'barcode');
       expect(flow.p.step, 0);
       await shot(tester, 'dashboard-created-barcode');
@@ -463,7 +624,7 @@ void main() {
     'pasted data uses the existing recipient table and design binding',
     (tester) async {
       await open(tester, '/data');
-      await tester.tap(find.text('Paste'));
+      await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('code-pasted-list')),
@@ -551,7 +712,8 @@ void main() {
       await shot(tester, 'production-workspace');
       await tester.tap(find.text('Size & layout'));
       await tester.pumpAndSettle();
-      expect(find.text('Output size & layout'), findsOneWidget);
+      expect(find.text('Print layout'), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-layout-preview')), findsOneWidget);
       await shot(tester, 'production-size-sheet');
       Get.back<void>();
       await tester.pumpAndSettle();
@@ -559,12 +721,59 @@ void main() {
     },
   );
   testWidgets(
+    'certificate pixel sizes survive recommendations and mobile format changes',
+    (tester) async {
+      flow.p.generationMode = 'certificate';
+      flow.p.layers.clear();
+      flow.p.codeLayout
+        ..customCertificate = true
+        ..unit = 'px'
+        ..width = 2400
+        ..height = 1200
+        ..dpi = 600;
+      final original = flow.p.codeLayout.toJson();
+      await open(tester, '/export');
+      final c = Get.find<ExportController>();
+      expect(c.destination.value, 'mobile');
+      expect(c.settings.customWidth, 600);
+      c.change(() => c.settings.format = 'jpg');
+      expect(flow.p.codeLayout.toJson(), original);
+      c.chooseDestination('printing');
+      await tester.pumpAndSettle();
+      expect(c.settings.customWidth, 2400);
+      expect(c.settings.dpi, 600);
+      c.change(() => c.settings.format = 'pdf');
+      expect(flow.p.codeLayout.toJson(), original);
+    },
+  );
+  testWidgets('required ad privacy choices appear directly in Settings', (
+    tester,
+  ) async {
+    final ads = Get.put(AdsService());
+    ads.privacyRequired.value = true;
+    await open(tester, '/settings');
+    await tester.scrollUntilVisible(
+      find.text('Ad privacy choices'),
+      200,
+      scrollable:
+          find
+              .descendant(
+                of: find.byType(ListView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+    );
+    expect(find.text('Ad privacy choices'), findsOneWidget);
+    expect(find.text('Open-source licenses'), findsOneWidget);
+  });
+  testWidgets(
     'certificate custom sizes keep physical dimensions across unit changes and reopening',
     (tester) async {
       flow.p.generationMode = 'certificate';
       flow.p.layers.clear();
       await open(tester, '/export');
       final c = Get.find<ExportController>();
+      c.chooseDestination('printing');
       c.change(() {
         c.settings.customSize = true;
         c.settings.customWidth = 210;

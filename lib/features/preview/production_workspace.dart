@@ -12,6 +12,7 @@ import '../../data/services/export_worker.dart';
 import '../../domain/entities/project.dart';
 import '../editor/project_flow_controller.dart';
 import '../export/code_layout_form.dart';
+import '../export/code_layout_controls.dart';
 
 Future<void> openProductionWorkspace(
   ProjectFlowController flow,
@@ -136,6 +137,16 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
   }
 
   Future<void> size() async {
+    if (project.isCodeGeneration) {
+      await openCodeLayout(
+        widget.flow,
+        previewRowIds: (widget.sheetRowIds ?? [widget.rowId]).toSet(),
+      );
+      if (!mounted) return;
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) => fit());
+      return;
+    }
     final original = project;
     var draft = CodeLayout.fromJson(project.codeLayout.toJson());
     if (!project.isCodeGeneration && !project.codeLayout.customCertificate) {

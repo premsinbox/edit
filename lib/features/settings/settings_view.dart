@@ -1,6 +1,8 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../ads/ads_service.dart';
 import 'package:get/get.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../data/services/app_settings.dart';
@@ -176,7 +178,7 @@ class SettingsView extends GetView<SettingsController> {
                             ),
                   ),
                   Obx(
-                    () => SwitchListTile(
+                    () => AppSwitchTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('High quality previews'),
                       subtitle: const Text('Sharper artwork while zooming'),
@@ -199,6 +201,18 @@ class SettingsView extends GetView<SettingsController> {
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
+                  if (Get.isRegistered<AdsService>())
+                    Obx(
+                      () =>
+                          Get.find<AdsService>().privacyRequired.value
+                              ? ListTile(
+                                leading: const AppIcon('lock'),
+                                title: const Text('Ad privacy choices'),
+                                onTap:
+                                    Get.find<AdsService>().showPrivacyChoices,
+                              )
+                              : const SizedBox.shrink(),
+                    ),
                   const ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('Works offline'),

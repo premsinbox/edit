@@ -1,3 +1,4 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'export_controller.dart';
@@ -6,6 +7,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/option_pill.dart';
 import 'page_picker.dart';
 import 'code_page_picker.dart';
+import '../ads/ad_placements.dart';
 import 'output_options.dart';
 import '../preview/generation_history.dart';
 import '../../data/services/export_share_service.dart';
@@ -20,7 +22,7 @@ class ExportView extends GetView<ExportController> {
   Future<void> choosePages() async {
     final project = controller.flow.p;
     final ids =
-        project.isCodeGeneration
+        project.isCodeGeneration && controller.destination.value == 'printing'
             ? await openCodePagePicker(
               project,
               controller.flow.selectedPages.toSet(),
@@ -44,7 +46,7 @@ class ExportView extends GetView<ExportController> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: Theme.of(context).colorScheme.outlineVariant,
           ),
@@ -268,6 +270,8 @@ class ExportView extends GetView<ExportController> {
               ),
             ],
             const SizedBox(height: 20),
+            if (!working)
+              SponsoredCard(placement: 'export-ready-${c.flow.p.id}'),
             TextButton(
               onPressed: working ? null : c.exportAgain,
               child: const Text('Export again'),
@@ -285,7 +289,24 @@ class ExportView extends GetView<ExportController> {
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 16),
+          BentoSegmented<String>(
+            value: c.destination.value,
+            options: const {'mobile': 'Mobile', 'printing': 'Printing'},
+            icons: const {'mobile': 'mobile', 'printing': 'print'},
+            onChanged: c.chooseDestination,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            c.destination.value == 'mobile'
+                ? 'Recommended for mobile'
+                : 'Recommended for printing',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: colors.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             c.flow.p.isCodeGeneration
                 ? '${c.pageCount} codes · ${c.outputPageCount} ${s.format.startsWith('pdf') ? 'print pages' : 'files'}'
@@ -293,7 +314,7 @@ class ExportView extends GetView<ExportController> {
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
-          section(context, 'File format', [
+          section(context, 'Export as & pages', [
             Wrap(
               spacing: 4,
               runSpacing: 10,
@@ -327,9 +348,8 @@ class ExportView extends GetView<ExportController> {
                 onChanged: (v) => c.change(() => s.quality = v.round()),
               ),
             ],
-          ]),
-          section(context, 'Pages', [
-            SwitchListTile(
+            const Divider(height: 28),
+            AppSwitchTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Only selected pages'),
               subtitle: Text(
@@ -353,8 +373,14 @@ class ExportView extends GetView<ExportController> {
             ),
           ]),
           if (c.flow.p.isCodeGeneration)
-            section(context, 'Print layout', [OutputOptions(controller: c)])
-          else
+            section(
+              context,
+              c.destination.value == 'mobile'
+                  ? 'Mobile output'
+                  : 'Print output',
+              [OutputOptions(controller: c)],
+            )
+          else if (c.destination.value == 'printing')
             section(context, 'Size & clarity', [
               DropdownButtonFormField<String>(
                 icon: const AppIcon('down', size: 18),
@@ -408,12 +434,12 @@ class ExportView extends GetView<ExportController> {
               const SizedBox(height: 4),
               Text(
                 s.longEdge > 0
-                    ? '4K uses a 3840 px longest edge.'
+                    ? '${s.longEdge} px on the longest edge.'
                     : 'Higher DPI gives more detail for printing.',
                 style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
             ]),
-          if (!c.flow.p.isCodeGeneration)
+          if (!c.flow.p.isCodeGeneration && c.destination.value == 'printing')
             section(context, 'Custom size & code checks', [
               OutputOptions(controller: c),
             ]),
@@ -428,7 +454,7 @@ class ExportView extends GetView<ExportController> {
               title: Text(OutputNames.base(c.flow.p)),
               subtitle: const Text('Uses the filenames set in Preview'),
             ),
-            SwitchListTile(
+            AppSwitchTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Bundle in a ZIP'),
               value: s.zip,
@@ -489,7 +515,7 @@ class _ShareShortcut extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(22),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(

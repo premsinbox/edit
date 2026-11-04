@@ -586,7 +586,7 @@
         <div class="policy-header">
           <h1 class="policy-title">Privacy Policy</h1>
           <div class="policy-meta">
-            <span><strong>Effective Date:</strong> October 19, 2026</span>
+            <span><strong>Effective Date:</strong> November 4, 2026</span>
             <span><strong>Publisher:</strong> WidgetTree</span>
             <span><strong>Application ID:</strong> <span class="code-pill">com.widgettree.bulkimage</span></span>
             <span><strong>Contact:</strong> <a href="mailto:widgettree.dev@gmail.com">widgettree.dev@gmail.com</a></span>
@@ -595,13 +595,13 @@
 
         <div class="policy-body">
           <p>Welcome to <strong>Bulk Image</strong> (&ldquo;we,&rdquo; &ldquo;our,&rdquo; or &ldquo;us&rdquo;), published by <strong>WidgetTree</strong>. We respect your privacy and are committed to protecting your data. This Privacy Policy explains our practices regarding your information when you use the Bulk Image mobile application (the &ldquo;App&rdquo;).</p>
-          <p>Bulk Image is a <strong>local-first batch graphics, certificate, and personalized image generation utility</strong>. We believe in absolute user data sovereignty: our app operates completely offline and on-device. We do not host cloud databases, user tracking servers, or analytics backends. Your templates, imported spreadsheet records, photos, signatures, and exported assets remain strictly on your physical device.</p>
+          <p>Bulk Image is a <strong>local-first batch graphics, certificate, and personalized image generation utility</strong>. Design editing, spreadsheet processing and generation work on-device, including offline. The app includes Google AdMob advertising, which uses a network connection and processes advertising-related information as described below. We do not operate an account service or upload your templates, spreadsheet contents, photos, signatures or generated files to an advertising service.</p>
 
           <div class="key-callout-box">
             <div class="callout-icon">🔒</div>
             <div>
-              <strong style="color: var(--accent-emerald); font-size: 1.05rem;">100% Local-First Architecture</strong>
-              <p style="margin: 4px 0 0; font-size: 0.95rem;">Bulk Image does not run cloud databases, user registration systems, advertising networks, or background telemetry. Your designs, spreadsheets, and generated files belong solely to you.</p>
+              <strong style="color: var(--accent-emerald); font-size: 1.05rem;">On-device document processing</strong>
+              <p style="margin: 4px 0 0; font-size: 0.95rem;">Your document contents stay in local project storage unless you choose to export or share them. Advertising requests are separate from document processing.</p>
             </div>
           </div>
 
@@ -610,7 +610,7 @@
             <ul>
               <li><strong>Zero Cloud Servers:</strong> We do not operate remote databases or user authentication backends. No sign-up, email registration, or login is required to use any feature in the App.</li>
               <li><strong>On-Device Processing:</strong> All spreadsheet parsing (CSV, TSV, XLSX), template variable substitution, canvas editing, and image/PDF rasterization execute locally in your device's memory isolate.</li>
-              <li><strong>Zero Behavioral Tracking:</strong> We do not track your project names, recipient lists, personal data, device identifiers, or app usage habits. No analytics SDKs or advertising SDKs are embedded in the App.</li>
+              <li><strong>Advertising:</strong> Google Mobile Ads is included. Ad requests do not contain your project names, spreadsheet values, images or generated codes. The SDK may process network, device, ad interaction and diagnostic information.</li>
               <li><strong>Explicit User Permissions:</strong> Device hardware (such as the camera) is accessed only when you deliberately initiate an action (e.g., tapping "Camera" to take a photo of a template). We never access hardware or files silently in the background.</li>
               <li><strong>Scoped File Access:</strong> The App uses standard OS system pickers (Android Photo Picker and Storage Access Framework / iOS Document Picker) to access only the specific files and images you select. On Android 10 and newer, saving uses the system Downloads collection without broad storage access. Android 9 and earlier request write-storage permission only when you tap Save to Downloads.</li>
             </ul>
@@ -632,7 +632,7 @@
             <ul>
               <li><strong>Permission / API:</strong> Android Native Photo Picker / <span class="code-pill">NSPhotoLibraryUsageDescription</span></li>
               <li><strong>Purpose:</strong> To allow you to select background templates, logos, badges, signatures, or artwork from your device's photo library.</li>
-              <li><strong>Behavior:</strong> The App utilizes the modern, secure OS Photo Picker. It receives read-only access solely to the specific photos you select. The App does <em>not</em> request broad media library or storage permissions (<span class="code-pill">READ_EXTERNAL_STORAGE</span> / <span class="code-pill">READ_MEDIA_IMAGES</span> are not declared or used).</li>
+              <li><strong>Behavior:</strong> The App utilizes the modern, secure OS Photo Picker. It receives read-only access solely to the specific photos you select. On current Android versions the App does <em>not</em> request broad media library access. Compatibility dependencies declare legacy <span class="code-pill">READ_EXTERNAL_STORAGE</span> only through Android 9 (API 28); the App uses system pickers and does not proactively request it. <span class="code-pill">READ_MEDIA_IMAGES</span> is not declared.</li>
               <li><strong>Data Flow:</strong> Selected images are copied locally into your private project folder on your device. None of your photos are ever uploaded or transmitted anywhere.</li>
             </ul>
 
@@ -692,20 +692,27 @@
             </div>
           </section>
 
+          <section class="policy-section" id="advertising">
+            <h2>Advertising and privacy choices</h2>
+            <p>Bulk Image uses Google AdMob for sponsored cards, banners and occasional full-screen ads between workflow steps. The development build uses Google’s test ad units. Google’s SDK may collect IP addresses (including approximate location), device or advertising identifiers, interactions with ads and the app, and diagnostic or performance information for advertising, measurement and fraud prevention. Non-personalized ad requests do not mean that no information is processed.</p>
+            <p>In a live-ad build, Google’s consent platform checks consent requirements before ads are requested. Where required, you can reopen <strong>Settings → Ad privacy choices</strong>. Device advertising controls are also available through Android or iOS settings. Document editing and generation continue if ads are unavailable.</p>
+            <p>Read <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google’s Privacy Policy</a>, <a href="https://developers.google.com/admob/android/privacy/play-data-disclosure" target="_blank" rel="noopener noreferrer">Android SDK data disclosure</a> and <a href="https://developers.google.com/admob/ios/privacy/data-disclosure" target="_blank" rel="noopener noreferrer">iOS SDK data disclosure</a> for the provider’s practices.</p>
+          </section>
+
           <section class="policy-section" id="storage">
             <h2>3. Data Storage and Security</h2>
-            <p>Security and confidentiality are inherent to Bulk Image because our architecture eliminates server-side vulnerabilities:</p>
+            <p>The app uses local storage and platform access controls for project data:</p>
             <ul>
-              <li><strong>Operating System Sandboxing:</strong> All project data, cached assets, and drafts are stored in private internal directories governed by iOS and Android sandbox security. Other apps cannot read your project files.</li>
-              <li><strong>Zero Network Transmission:</strong> The application does not communicate with any external backend to send your project data, spreadsheet contents, or images.</li>
-              <li><strong>No Third-Party SDK Trackers:</strong> We do not include third-party marketing SDKs, social media plugins, crash reporting telemetries with personal data, or ad trackers.</li>
+              <li><strong>Operating System Sandboxing:</strong> All project data, cached assets, and drafts are stored in private internal directories governed by iOS and Android sandbox security. Access is governed by the operating system. Files you explicitly export or share may be accessible to the chosen destination.</li>
+              <li><strong>Document Contents:</strong> The application does not send project data, spreadsheet contents or images to an advertising backend. Ad traffic uses a network connection.</li>
+              <li><strong>Third-Party Advertising SDK:</strong> Google Mobile Ads handles ad delivery, measurement and fraud prevention. Its data handling is covered below and by Google’s policies.</li>
             </ul>
           </section>
 
           <section class="policy-section">
             <h2>4. Sharing of Information</h2>
-            <p><strong>We do not sell, rent, monetize, or disclose your personal or project data to third parties.</strong></p>
-            <p>Because we do not store or process your data on servers, your data is never transferred to advertisers, brokers, or data aggregators. When you share a generated batch of images or a ZIP archive, you are using your device&rsquo;s native sharing mechanism (e.g., emailing a file, saving to Google Drive, or messaging a colleague) under your explicit direction and control.</p>
+            <p><strong>We do not provide your document contents to advertisers.</strong> The app displays ads through Google AdMob.</p>
+            <p>Advertising-related information may be processed by Google as described below. When you share a generated batch of images or a ZIP archive, you are using your device&rsquo;s native sharing mechanism (e.g., emailing a file, saving to Google Drive, or messaging a colleague) under your explicit direction and control.</p>
           </section>
 
           <section class="policy-section">
@@ -720,7 +727,7 @@
 
           <section class="policy-section">
             <h2>6. Children&rsquo;s Privacy</h2>
-            <p>Bulk Image is a general-audience productivity application and is not directed at children under the age of 13. We do not knowingly collect or solicit personal information from children. Because all features operate strictly on-device without data collection or user accounts, parents and educators can use the App with full confidence in student data privacy.</p>
+            <p>Bulk Image is a general-audience productivity application and is not directed at children under the age of 13. We do not knowingly collect or solicit personal information from children. Advertising services may process device and advertising-related information. Do not provide children’s personal information through advertising interactions.</p>
           </section>
 
           <section class="policy-section">

@@ -1,3 +1,4 @@
+import '../../core/widgets/bento_widgets.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import '../../core/utils/feedback.dart';
@@ -276,7 +277,7 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
               ],
             ),
         ],
-        SwitchListTile(
+        AppSwitchTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Label under code'),
           value: o.label,
@@ -292,7 +293,7 @@ class _CodeStyleFieldsState extends State<CodeStyleFields> {
             ),
             onChanged: (v) => change((l) => l.code.labelText = v),
           ),
-        SwitchListTile(
+        AppSwitchTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Reject duplicate values'),
           subtitle: const Text(

@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:async';
+import '../ads/ads_service.dart';
+import '../ads/ad_config.dart';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -95,6 +98,12 @@ class SplashController extends GetxController
       return;
     }
     Get.offAllNamed(AppRoutes.dashboard);
+    if (AdConfig.enabled && !Get.isRegistered<AdsService>()) {
+      final ads = Get.put(AdsService(), permanent: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(ads.initialize());
+      });
+    }
   }
 
   @override

@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'data_sheet_controller.dart';
 import 'code_source_sheet.dart';
+import '../ads/ad_placements.dart';
+import '../ads/ad_policy.dart';
 import '../../core/widgets/flow_scaffold.dart';
 import '../../core/widgets/app_icon.dart';
+import '../../core/widgets/bento_widgets.dart';
 import '../../core/widgets/option_pill.dart';
 import '../../core/widgets/app_sheet.dart';
 
@@ -18,6 +21,10 @@ class DataSheetView extends GetView<DataSheetController> {
       final c = controller,
           p = c.flow.p,
           colors = Theme.of(context).colorScheme;
+      final adRows = AdListIndex(
+        p.rows.length,
+        every: adPlacementsEnabled ? 12 : 0,
+      );
       final primary = p.layers.where((l) => l.isCode).firstOrNull;
       final primaryColumn =
           p.headers.where((h) => primary?.text == '{$h}').firstOrNull;
@@ -62,44 +69,93 @@ class DataSheetView extends GetView<DataSheetController> {
                         ],
                       ),
                     ),
-                    SizedBox(
-                      height: 48,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        children: [
-                          if (p.isCodeGeneration) ...[
-                            FilledButton.tonalIcon(
-                              onPressed: c.busy.value ? null : c.import,
-                              icon: const AppIcon('download', size: 18),
-                              label: const Text('Upload'),
+                    if (p.isCodeGeneration)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: SizedBox(
+                          height:
+                              80 +
+                              (MediaQuery.textScalerOf(context).scale(12) / 12 -
+                                          1)
+                                      .clamp(0, 2) *
+                                  24,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: BentoQuickAction(
+                                  icon: 'upload',
+                                  label: 'Upload',
+                                  selected: true,
+                                  onTap: c.busy.value ? null : c.import,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: BentoQuickAction(
+                                  icon: 'text',
+                                  label: 'Text',
+                                  onTap:
+                                      c.busy.value
+                                          ? null
+                                          : () => openCodeSource(c, 'paste'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: BentoQuickAction(
+                                  icon: 'add',
+                                  label: 'Sequence',
+                                  onTap:
+                                      c.busy.value
+                                          ? null
+                                          : () => openCodeSource(c, 'sequence'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 48,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            if (p.isCodeGeneration) ...[
+                              FilledButton.tonalIcon(
+                                onPressed: c.busy.value ? null : c.import,
+                                icon: const AppIcon('download', size: 18),
+                                label: const Text('Upload'),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            TextButton.icon(
+                              onPressed:
+                                  c.busy.value
+                                      ? null
+                                      : () => openCodeSource(c, 'paste'),
+                              icon: const AppIcon('text', size: 18),
+                              label: Text(
+                                p.isCodeGeneration ? 'Paste' : 'Paste list',
+                              ),
                             ),
                             const SizedBox(width: 8),
+                            TextButton.icon(
+                              onPressed:
+                                  c.busy.value
+                                      ? null
+                                      : () => openCodeSource(c, 'sequence'),
+                              icon: const AppIcon('add', size: 18),
+                              label: Text(
+                                p.isCodeGeneration
+                                    ? 'Sequence'
+                                    : 'Auto sequence',
+                              ),
+                            ),
                           ],
-                          TextButton.icon(
-                            onPressed:
-                                c.busy.value
-                                    ? null
-                                    : () => openCodeSource(c, 'paste'),
-                            icon: const AppIcon('text', size: 18),
-                            label: Text(
-                              p.isCodeGeneration ? 'Paste' : 'Paste list',
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton.icon(
-                            onPressed:
-                                c.busy.value
-                                    ? null
-                                    : () => openCodeSource(c, 'sequence'),
-                            icon: const AppIcon('add', size: 18),
-                            label: Text(
-                              p.isCodeGeneration ? 'Sequence' : 'Auto sequence',
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
                     if (c.busy.value) const LinearProgressIndicator(),
                     if (p.headers.isNotEmpty) ...[
                       if (p.isCodeGeneration)
@@ -362,8 +418,31 @@ class DataSheetView extends GetView<DataSheetController> {
                                             ),
                                             Expanded(
                                               child: ListView.builder(
-                                                itemCount: p.rows.length,
-                                                itemBuilder: (_, i) {
+                                                itemCount: adRows.count,
+                                                itemBuilder: (_, position) {
+                                                  if (adRows.isAd(position)) {
+                                                    return Align(
+                                                      alignment:
+                                                          Alignment.centerLeft,
+                                                      child: SizedBox(
+                                                        width:
+                                                            MediaQuery.sizeOf(
+                                                              context,
+                                                            ).width -
+                                                            24,
+                                                        child: SponsoredCard(
+                                                          key: ValueKey(
+                                                            'data-${p.id}-$position',
+                                                          ),
+                                                          placement:
+                                                              'data-${p.id}-$position',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                  final i = adRows.dataIndex(
+                                                    position,
+                                                  );
                                                   final row = p.rows[i];
                                                   return Column(
                                                     crossAxisAlignment:

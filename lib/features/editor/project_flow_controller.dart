@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import '../../domain/entities/project.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../core/utils/feedback.dart';
+import '../ads/ads_service.dart';
 
 class ProjectFlowController extends GetxController with WidgetsBindingObserver {
   final repository = Get.find<ProjectRepository>();
@@ -12,7 +13,9 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
   final revision = 0.obs, page = 0.obs;
   final pageOnly = false.obs;
   final outputAction = false.obs;
-  bool get navigationLocked => exporting.value || outputAction.value;
+  final _adTransition = false.obs;
+  bool get navigationLocked =>
+      exporting.value || outputAction.value || _adTransition.value;
   final exporting = false.obs, exportDone = 0.obs, exportTotal = 0.obs;
   final exportStage = 'Preparing export…'.obs;
   void Function()? cancelExport;
@@ -22,6 +25,8 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
   bool get hasUnsavedChanges => _dirty;
   Future<void> _writes = Future.value();
   final _undo = <String>[], _redo = <String>[];
+  bool get canUndo => _undo.isNotEmpty;
+  bool get canRedo => _redo.isNotEmpty;
   Project get p => project.value!;
   Recipient? get recipient =>
       p.activeRows.isEmpty
@@ -133,6 +138,38 @@ class ProjectFlowController extends GetxController with WidgetsBindingObserver {
 
   void go(int step, {Object? arguments}) {
     if (step < 0 || step > 4 || navigationLocked) return;
+    if (Get.isRegistered<AdsService>()) {
+      final ads = Get.find<AdsService>();
+      final keyboard = WidgetsBinding.instance.platformDispatcher.views.any(
+        (v) => v.viewInsets.bottom > 0,
+      );
+      if (ads.qualifies(
+        p.step,
+        step,
+        keyboard: keyboard,
+        busy: exporting.value || outputAction.value,
+      )) {
+        final original = project.value;
+        _adTransition.value = true;
+        unawaited(() async {
+          try {
+            await ads.beforeNavigation();
+          } catch (_) {
+            // Ad delivery must never block the requested navigation.
+          } finally {
+            _adTransition.value = false;
+            if (!isClosed && identical(project.value, original)) {
+              _navigate(step, arguments);
+            }
+          }
+        }());
+        return;
+      }
+    }
+    _navigate(step, arguments);
+  }
+
+  void _navigate(int step, Object? arguments) {
     p.step = step;
     p.completed = step > p.completed ? step : p.completed;
     touched();
