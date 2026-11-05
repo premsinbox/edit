@@ -4,6 +4,8 @@ import 'package:get/get.dart';
 import '../../core/widgets/app_sheet.dart';
 import '../../core/utils/page_selection.dart';
 import '../../domain/entities/project.dart';
+import '../ads/ad_placements.dart';
+import '../ads/ad_policy.dart';
 
 Future<Set<String>?> openPagePicker(
   List<Recipient> rows,
@@ -111,26 +113,40 @@ class _PagePickerState extends State<_PagePicker> {
                         ],
                       ),
                     ),
-                    SliverList.builder(
-                      itemCount: widget.rows.length,
-                      itemBuilder: (context, index) {
-                        final row = widget.rows[index];
-                        return CheckboxListTile(
-                          key: ValueKey('export-page-${row.id}'),
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            '${index + 1}. ${row.cells.values.firstOrNull ?? 'Page'}',
-                          ),
-                          value: selected.contains(row.id),
-                          onChanged:
-                              (v) => setState(() {
-                                v == true
-                                    ? selected.add(row.id)
-                                    : selected.remove(row.id);
-                              }),
-                        );
-                      },
-                    ),
+                    Builder(builder: (context) {
+                      final ads = AdListIndex(
+                        widget.rows.length,
+                        adPositions:
+                            adPlacementsEnabled ? const [1, 3] : const [],
+                      );
+                      return SliverList.builder(
+                        itemCount: ads.count,
+                        itemBuilder: (context, index) {
+                          if (ads.isAd(index)) {
+                            return SponsoredCard(
+                              key: ValueKey('page-picker-$index'),
+                              placement: 'page-picker-$index',
+                            );
+                          }
+                          final dataIdx = ads.dataIndex(index);
+                          final row = widget.rows[dataIdx];
+                          return CheckboxListTile(
+                            key: ValueKey('export-page-${row.id}'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              '${dataIdx + 1}. ${row.cells.values.firstOrNull ?? 'Page'}',
+                            ),
+                            value: selected.contains(row.id),
+                            onChanged:
+                                (v) => setState(() {
+                                  v == true
+                                      ? selected.add(row.id)
+                                      : selected.remove(row.id);
+                                }),
+                          );
+                        },
+                      );
+                    }),
                   ],
                 ),
               ),

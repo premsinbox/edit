@@ -35,15 +35,23 @@ class SplashController extends GetxController
   @override
   void onReady() {
     super.onReady();
-    _warmUpFuture ??= _warmUp();
     _run();
   }
 
   Future<void> _run() async {
     if (isClosed || _navigated) return;
-    // Animation and app start-up work run together, so the splash never
-    // waits longer than it has to.
-    await Future.wait([anim.forward(), _warmUpFuture ?? _warmUp()]);
+
+    // 1) Start the animation immediately so the first frames already move.
+    final animDone = anim.forward();
+
+    // 2) Start-up work begins a moment later, so opening the database /
+    //    loading fonts can't stall the first frames of the animation.
+    _warmUpFuture ??= Future<void>.delayed(
+      const Duration(milliseconds: 350),
+      _warmUp,
+    );
+
+    await Future.wait([animDone, _warmUpFuture!]);
     await Future<void>.delayed(const Duration(milliseconds: 300));
     _goNext();
   }
@@ -97,7 +105,12 @@ class SplashController extends GetxController
       );
       return;
     }
-    Get.offAllNamed(AppRoutes.dashboard);
+    final settings =
+        Get.isRegistered<AppSettings>() ? Get.find<AppSettings>() : null;
+    final nextRoute = (settings != null && !settings.onboardingSeen.value)
+        ? AppRoutes.onboarding
+        : AppRoutes.dashboard;
+    Get.offAllNamed(nextRoute);
     if (AdConfig.enabled && !Get.isRegistered<AdsService>()) {
       final ads = Get.put(AdsService(), permanent: true);
       WidgetsBinding.instance.addPostFrameCallback((_) {

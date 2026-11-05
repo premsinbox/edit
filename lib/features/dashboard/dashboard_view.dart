@@ -38,7 +38,10 @@ class DashboardView extends GetView<DashboardController> {
     bottomNavigationBar: const AdBannerDock(),
     body: Obx(() {
       final rows = controller.filtered;
-      final ads = AdListIndex(rows.length, every: adPlacementsEnabled ? 4 : 0);
+      final ads = AdListIndex(
+        rows.length,
+        adPositions: adPlacementsEnabled ? const [1, 3] : const [],
+      );
       return CustomScrollView(
         slivers: [
           SliverPadding(

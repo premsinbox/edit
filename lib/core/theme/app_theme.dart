@@ -2,41 +2,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class AppTheme {
-  static const green = Color(0xff3fcbd0),
-      teal = Color(0xff007d85),
-      highlight = Color(0xffd8f5f5),
-      ink = Color(0xff102125),
-      muted = Color(0xff60787d),
-      surface = Color(0xfff1f6f7),
-      divider = Color(0xffe3edef),
-      canvas = Color(0xffe9f2f3);
+  // WhatsApp Official Color Palette
+  static const green = Color(0xff25d366), // WhatsApp Vibrant Accent Green
+      teal = Color(0xff008069), // WhatsApp Primary Teal Green (Light)
+      tealDark = Color(0xff00a884), // WhatsApp Dark Mode Accent Green
+      tealDeep = Color(0xff075e54), // WhatsApp Deep Teal
+      highlight = Color(0xffdcf8c6), // WhatsApp Chat Bubble Light Green
+      ink = Color(0xff0b141a), // WhatsApp Dark Background
+      darkSurface = Color(0xff111b21), // WhatsApp Dark Surface
+      darkCard = Color(0xff1f2c34), // WhatsApp Dark Card Surface
+      darkContainer = Color(0xff2a3942), // WhatsApp Dark Container
+      muted = Color(0xff667781), // WhatsApp Light Muted Secondary Text
+      mutedDark = Color(0xff8696a0), // WhatsApp Dark Muted Secondary Text
+      surface = Color(0xfff0f2f5), // WhatsApp Light Scaffold Background
+      divider = Color(0xffe9edef), // WhatsApp Light Divider
+      dividerDark = Color(0xff222e35), // WhatsApp Dark Divider
+      canvas = Color(0xffece5dd); // WhatsApp Chat Doodle / Canvas Background
+
   static ThemeData build(bool dark) {
     final colors = ColorScheme.fromSeed(
-      seedColor: teal,
+      seedColor: dark ? tealDark : teal,
       brightness: dark ? Brightness.dark : Brightness.light,
     ).copyWith(
-      primary: dark ? const Color(0xff66dce0) : teal,
-      primaryContainer: dark ? const Color(0xff173e43) : highlight,
-      onPrimaryContainer: dark ? highlight : const Color(0xff124b52),
+      primary: dark ? tealDark : teal,
+      primaryContainer: dark ? const Color(0xff005c4b) : highlight,
+      onPrimaryContainer: dark ? const Color(0xffd9fdd3) : tealDeep,
       secondary: green,
-      error: dark ? const Color(0xffffb4ab) : const Color(0xffba1a1a),
-      surface: dark ? const Color(0xff172a30) : Colors.white,
-      onSurface: dark ? const Color(0xffe3edef) : ink,
-      onSurfaceVariant: dark ? const Color(0xffa9c1c6) : muted,
-      surfaceContainerLowest: dark ? const Color(0xff102125) : Colors.white,
+      onSecondary: Colors.white,
+      error: dark ? const Color(0xfff15c6d) : const Color(0xffea0038),
+      surface: dark ? darkSurface : Colors.white,
+      onSurface: dark ? const Color(0xffe9edef) : const Color(0xff111b21),
+      onSurfaceVariant: dark ? mutedDark : muted,
+      surfaceContainerLowest: dark ? ink : Colors.white,
       surfaceContainerLow:
-          dark ? const Color(0xff1c3036) : const Color(0xfff5f9f9),
+          dark ? const Color(0xff182229) : const Color(0xfff7f8fa),
       surfaceContainer:
-          dark ? const Color(0xff22383e) : const Color(0xffedf5f5),
+          dark ? darkCard : const Color(0xfff0f2f5),
       surfaceContainerHigh:
-          dark ? const Color(0xff2a4148) : const Color(0xffe8f2f3),
+          dark ? const Color(0xff26353d) : const Color(0xffe9edef),
       surfaceContainerHighest:
-          dark ? const Color(0xff304b53) : const Color(0xffe0edef),
-      outlineVariant: dark ? const Color(0xff37515a) : const Color(0xffd6e6e8),
-      outline: dark ? const Color(0xff8aa7b0) : const Color(0xff718c92),
+          dark ? darkContainer : const Color(0xffdfe5e7),
+      outlineVariant: dark ? dividerDark : divider,
+      outline: dark ? mutedDark : const Color(0xff8696a0),
     );
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
     );
     return ThemeData(
       useMaterial3: true,
@@ -98,13 +108,13 @@ class AppTheme {
         iconColor: colors.onSurfaceVariant,
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: colors.surface,
+        color: dark ? darkCard : colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: shape,
         elevation: 3,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? ink : surface,
+        backgroundColor: dark ? darkSurface : colors.surface,
         foregroundColor: colors.onSurface,
         toolbarHeight: 56,
         systemOverlayStyle:
@@ -120,12 +130,12 @@ class AppTheme {
         filled: true,
         fillColor: colors.surfaceContainerLow,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide(color: colors.primary, width: 1.2),
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: colors.primary, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
@@ -134,24 +144,24 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: green,
-          foregroundColor: ink,
+          backgroundColor: dark ? tealDark : teal,
+          foregroundColor: Colors.white,
           shape: shape,
           minimumSize: const Size(48, 48),
         ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: colors.surface,
+        color: dark ? darkCard : colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: shape,
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        elevation: 0,
-        highlightElevation: 0,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        elevation: 2,
+        highlightElevation: 4,
         backgroundColor: green,
-        foregroundColor: ink,
-        shape: CircleBorder(),
+        foregroundColor: Colors.white,
+        shape: const CircleBorder(),
       ),
       chipTheme: ChipThemeData(
         showCheckmark: false,

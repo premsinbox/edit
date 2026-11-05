@@ -8,6 +8,7 @@ import '../../core/widgets/option_pill.dart';
 import 'page_picker.dart';
 import 'code_page_picker.dart';
 import '../ads/ad_placements.dart';
+import '../ads/ads_service.dart';
 import 'output_options.dart';
 import '../preview/generation_history.dart';
 import '../../data/services/export_share_service.dart';
@@ -333,19 +334,47 @@ class ExportView extends GetView<ExportController> {
                   OptionPill(
                     label: e.value,
                     selected: s.format == e.key,
-                    onTap: () => c.change(() => s.format = e.key),
+                    onTap: () => c.change(() => s.format = e.key, triggerAd: true),
                     compact: true,
                   ),
               ],
             ),
             if (s.format == 'jpg') ...[
               const SizedBox(height: 16),
-              Text('Image quality · ${s.quality}%'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Image quality · ${s.quality}%',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    s.quality >= 95
+                        ? 'Ultra high'
+                        : s.quality >= 85
+                        ? 'High'
+                        : 'Balanced',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
               Slider(
                 value: s.quality.toDouble(),
-                min: 60,
+                min: 50,
                 max: 100,
+                divisions: 10,
+                label: '${s.quality}%',
+                activeColor: colors.primary,
                 onChanged: (v) => c.change(() => s.quality = v.round()),
+                onChangeEnd: (_) {
+                  if (Get.isRegistered<AdsService>()) {
+                    Get.find<AdsService>().showFeatureAd();
+                  }
+                },
               ),
             ],
             const Divider(height: 28),
@@ -372,6 +401,160 @@ class ExportView extends GetView<ExportController> {
               label: const Text('Choose pages'),
             ),
           ]),
+          if (!c.flow.p.isCodeGeneration && c.destination.value == 'mobile')
+            section(context, 'Export quality', [
+              Row(
+                children: [
+                  for (final q in [
+                    (
+                      'low',
+                      'Low',
+                      '1080px',
+                      'Fast · Small file',
+                    ),
+                    (
+                      'medium',
+                      'Medium',
+                      '1920px',
+                      'Standard HD · Crisp',
+                    ),
+                    (
+                      'high',
+                      'High',
+                      '4K',
+                      'Ultra HD · Sharpest',
+                    ),
+                  ])
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => c.setMobileQuality(q.$1),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.mobileQuality.value == q.$1
+                                  ? colors.primary.withValues(alpha: .12)
+                                  : colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: c.mobileQuality.value == q.$1
+                                    ? colors.primary
+                                    : colors.outlineVariant,
+                                width: c.mobileQuality.value == q.$1 ? 2 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      if (c.mobileQuality.value == q.$1)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(right: 3),
+                                          child: AppIcon(
+                                            'check',
+                                            size: 13,
+                                            color: colors.primary,
+                                          ),
+                                        ),
+                                      Text(
+                                        q.$2,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          color: c.mobileQuality.value == q.$1
+                                              ? colors.primary
+                                              : colors.onSurface,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    q.$3,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                      color: c.mobileQuality.value == q.$1
+                                          ? colors.primary
+                                          : colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    q.$4,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    AppIcon('fit', size: 18, color: colors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Output resolution · ${pixels.$1} × ${pixels.$2} px',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: colors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${s.longEdge} px longest edge · ${s.dpi} DPI',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ]),
           if (c.flow.p.isCodeGeneration)
             section(
               context,
@@ -397,7 +580,7 @@ class ExportView extends GetView<ExportController> {
                   ])
                     DropdownMenuItem(value: value, child: Text(value)),
                 ],
-                onChanged: (v) => c.change(() => s.paper = v!),
+                onChanged: (v) => c.change(() => s.paper = v!, triggerAd: true),
               ),
               const SizedBox(height: 14),
               Wrap(
@@ -412,13 +595,17 @@ class ExportView extends GetView<ExportController> {
                           () => c.change(() {
                             s.dpi = dpi;
                             s.longEdge = 0;
-                          }),
+                          }, triggerAd: true),
                       compact: true,
                     ),
                   OptionPill(
                     label: '4K',
                     selected: s.longEdge == 3840,
-                    onTap: () => c.change(() => s.longEdge = 3840),
+                    onTap:
+                        () => c.change(
+                          () => s.longEdge = 3840,
+                          triggerAd: true,
+                        ),
                     compact: true,
                   ),
                 ],

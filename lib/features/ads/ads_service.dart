@@ -143,6 +143,55 @@ class AdsService extends GetxService with WidgetsBindingObserver {
         busy: busy,
         foreground: foreground.value,
       );
+  DateTime? _lastFeatureAd;
+  bool _showingFeatureAd = false;
+
+  /// Trigger an ad when user adjusts main features in preview or export.
+  Future<void> showFeatureAd() async {
+    if (!available || _showingFeatureAd) return;
+    final now = DateTime.now();
+    if (_lastFeatureAd != null &&
+        now.difference(_lastFeatureAd!) < const Duration(seconds: 25)) {
+      return;
+    }
+    _lastFeatureAd = now;
+    final ad = _interstitial;
+    if (ad == null) {
+      preload();
+      return;
+    }
+    _interstitial = null;
+    if (_loadedAt == null ||
+        now.difference(_loadedAt!) > const Duration(minutes: 50)) {
+      disposeAd(ad);
+      preload();
+      return;
+    }
+    _showingFeatureAd = true;
+    showing.value = true;
+    final done = _pending = Completer<void>();
+    void finish() {
+      disposeAd(ad);
+      if (!isClosed) showing.value = false;
+      _showingFeatureAd = false;
+      if (!done.isCompleted) done.complete();
+      _pending = null;
+      if (!isClosed) preload();
+    }
+
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdShowedFullScreenContent: (_) => policy.shown(DateTime.now()),
+      onAdDismissedFullScreenContent: (_) => finish(),
+      onAdFailedToShowFullScreenContent: (_, __) => finish(),
+    );
+    try {
+      await ad.show();
+    } catch (_) {
+      finish();
+    }
+    await done.future;
+  }
+
   Future<void> beforeNavigation() async {
     if (!available) return;
     final ad = _interstitial;

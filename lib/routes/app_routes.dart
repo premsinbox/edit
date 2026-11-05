@@ -1,5 +1,6 @@
 abstract class AppRoutes {
   static const splash = '/splash';
+  static const onboarding = '/onboarding';
   static const dashboard = '/dashboard';
   static const images = '/images';
   static const data = '/data';

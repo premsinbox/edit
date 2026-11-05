@@ -42,10 +42,58 @@ class AdPolicy {
 }
 
 class AdListIndex {
-  const AdListIndex(this.items, {this.every = 6});
-  final int items, every;
-  int get count => items + (every > 0 ? items ~/ every : 0);
-  bool isAd(int index) => every > 0 && (index + 1) % (every + 1) == 0;
-  int dataIndex(int index) =>
-      every > 0 ? index - (index + 1) ~/ (every + 1) : index;
+  const AdListIndex(
+    this.items, {
+    this.every,
+    this.adPositions = const [1, 3],
+    this.repeatEvery = 4,
+  });
+  final int items;
+  final int? every;
+  final List<int> adPositions;
+  final int repeatEvery;
+
+  bool isAd(int index) {
+    if (items <= 0) return false;
+    if (every != null) {
+      return every! > 0 && (index + 1) % (every! + 1) == 0;
+    }
+    if (items == 1 && index > 1) return false;
+    if (adPositions.contains(index)) return true;
+    if (repeatEvery > 0 && adPositions.isNotEmpty && index > adPositions.last) {
+      final offset = index - adPositions.last;
+      return offset % (repeatEvery + 1) == 0;
+    }
+    return false;
+  }
+
+  int get count {
+    if (items <= 0) return 0;
+    if (every != null) {
+      return items + (every! > 0 ? items ~/ every! : 0);
+    }
+    var dataCount = 0;
+    var index = 0;
+    while (dataCount < items) {
+      if (!isAd(index)) {
+        dataCount++;
+      }
+      index++;
+    }
+    if (isAd(index)) {
+      index++;
+    }
+    return index;
+  }
+
+  int dataIndex(int index) {
+    if (every != null) {
+      return every! > 0 ? index - (index + 1) ~/ (every! + 1) : index;
+    }
+    var adCount = 0;
+    for (var i = 0; i < index; i++) {
+      if (isAd(i)) adCount++;
+    }
+    return (index - adCount).clamp(0, items > 0 ? items - 1 : 0);
+  }
 }

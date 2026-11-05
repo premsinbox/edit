@@ -14,6 +14,7 @@ import 'package:flutter/material.dart'
 import '../../domain/entities/project.dart';
 import '../../core/utils/feedback.dart';
 import '../editor/project_flow_controller.dart';
+import '../ads/ads_service.dart';
 
 class ExportController extends GetxController {
   ExportController({ExportShareService? sharingService})
@@ -57,6 +58,38 @@ class ExportController extends GetxController {
     return layout;
   }
 
+  final mobileQuality = 'medium'.obs; // 'low', 'medium', 'high'
+
+  void setMobileQuality(String quality, {bool notify = true}) {
+    if (!['low', 'medium', 'high'].contains(quality)) return;
+    mobileQuality.value = quality;
+    switch (quality) {
+      case 'low':
+        settings.longEdge = 1080;
+        settings.dpi = 96;
+        settings.quality = 75;
+        break;
+      case 'high':
+        settings.longEdge = 3840;
+        settings.dpi = 300;
+        settings.quality = 100;
+        break;
+      case 'medium':
+      default:
+        settings.longEdge = 1920;
+        settings.dpi = 150;
+        settings.quality = 90;
+        break;
+    }
+    if (notify) {
+      HapticFeedback.selectionClick();
+      revision.value++;
+      if (Get.isRegistered<AdsService>()) {
+        Get.find<AdsService>().showFeatureAd();
+      }
+    }
+  }
+
   void chooseDestination(String value) {
     if (!['mobile', 'printing'].contains(value) ||
         busy.value ||
@@ -71,8 +104,7 @@ class ExportController extends GetxController {
     settings.zip = false;
     if (value == 'mobile') {
       settings.format = 'png';
-      settings.longEdge = 1920;
-      settings.dpi = 150;
+      setMobileQuality(mobileQuality.value, notify: false);
     } else {
       settings.format = 'pdf';
       settings.longEdge = 0;
@@ -91,6 +123,9 @@ class ExportController extends GetxController {
       settings.customHeight *= settings.dpi / oldDpi;
     }
     revision.value++;
+    if (Get.isRegistered<AdsService>()) {
+      Get.find<AdsService>().showFeatureAd();
+    }
   }
 
   @override
@@ -147,7 +182,7 @@ class ExportController extends GetxController {
     );
   }
 
-  void change(void Function() edit) {
+  void change(void Function() edit, {bool triggerAd = false}) {
     edit();
     if (!flow.p.isCodeGeneration && destination.value == 'printing') {
       final layout = flow.p.codeLayout;
@@ -168,7 +203,11 @@ class ExportController extends GetxController {
         });
       }
     }
+    HapticFeedback.selectionClick();
     revision.value++;
+    if (triggerAd && Get.isRegistered<AdsService>()) {
+      Get.find<AdsService>().showFeatureAd();
+    }
   }
 
   Future<void> run({bool retry = false}) async {

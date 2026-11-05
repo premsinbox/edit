@@ -1,5 +1,7 @@
 import 'package:get/get.dart';
 import '../features/splash/splash_view.dart';
+import '../features/onboarding/onboarding_controller.dart';
+import '../features/onboarding/onboarding_view.dart';
 import '../features/settings/settings_view.dart';
 import '../features/dashboard/dashboard_controller.dart';
 import '../features/dashboard/dashboard_view.dart';
@@ -21,6 +23,12 @@ class AppPages {
       name: AppRoutes.splash,
       page: () => const SplashView(),
       binding: SplashBinding(),
+      transition: Transition.fadeIn,
+    ),
+    GetPage(
+      name: AppRoutes.onboarding,
+      page: () => const OnboardingView(),
+      binding: OnboardingBinding(),
       transition: Transition.fadeIn,
     ),
     GetPage(

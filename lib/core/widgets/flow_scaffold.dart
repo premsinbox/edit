@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../features/editor/project_flow_controller.dart';
 import '../../routes/app_routes.dart';
+import '../../features/ads/ad_placements.dart';
 import 'app_icon.dart';
 import '../utils/feedback.dart';
 
@@ -173,6 +174,7 @@ class FlowScaffold extends StatelessWidget {
               ),
               Expanded(child: body),
               if (bottom != null) SafeArea(top: false, child: bottom!),
+              const AdBannerDock(),
             ],
           ),
         ),

@@ -4,6 +4,7 @@ import '../../domain/entities/project.dart';
 import '../../core/utils/variables.dart';
 import '../../core/utils/output_names.dart';
 import '../../data/services/code_service.dart';
+import '../ads/ads_service.dart';
 
 class PreviewController extends GetxController {
   final flow = Get.find<ProjectFlowController>();
@@ -11,6 +12,9 @@ class PreviewController extends GetxController {
   void toggle(Recipient row) {
     if (!flow.p.activeRows.any((item) => item.id == row.id)) return;
     if (!flow.selectedPages.add(row.id)) flow.selectedPages.remove(row.id);
+    if (Get.isRegistered<AdsService>()) {
+      Get.find<AdsService>().showFeatureAd();
+    }
   }
 
   int _codeRevision = -1;

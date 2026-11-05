@@ -13,6 +13,7 @@ import '../../domain/entities/project.dart';
 import '../editor/project_flow_controller.dart';
 import '../export/code_layout_form.dart';
 import '../export/code_layout_controls.dart';
+import '../ads/ads_service.dart';
 
 Future<void> openProductionWorkspace(
   ProjectFlowController flow,
@@ -187,6 +188,9 @@ class _ProductionWorkspaceState extends State<ProductionWorkspace> {
           project.ratio = draft.widthMm / draft.heightMm;
         }
       });
+      if (Get.isRegistered<AdsService>()) {
+        Get.find<AdsService>().showFeatureAd();
+      }
       setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) => fit());
     }

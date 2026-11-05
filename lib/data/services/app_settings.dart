@@ -9,7 +9,8 @@ class AppSettings extends GetxService {
   final Directory root;
   final mode = ThemeMode.system.obs,
       exportPath = ''.obs,
-      highQuality = true.obs;
+      highQuality = true.obs,
+      onboardingSeen = false.obs;
   Future<void> _writes = Future.value();
   File get file => File('${root.path}/settings.json');
   Future<AppSettings> load() async {
@@ -22,6 +23,7 @@ class AppSettings extends GetxService {
         );
         exportPath.value = json['exportPath'] ?? '';
         highQuality.value = json['highQuality'] ?? true;
+        onboardingSeen.value = json['onboardingSeen'] ?? false;
       }
     } catch (_) {
       /* Keep safe defaults if an interrupted settings file cannot be read. */
@@ -34,6 +36,7 @@ class AppSettings extends GetxService {
       'theme': mode.value.name,
       'exportPath': exportPath.value,
       'highQuality': highQuality.value,
+      'onboardingSeen': onboardingSeen.value,
     });
     _writes = _writes.catchError((_) {}).then((_) async {
       await root.create(recursive: true);
@@ -47,6 +50,11 @@ class AppSettings extends GetxService {
   Future<void> setTheme(ThemeMode value) async {
     mode.value = value;
     Get.changeThemeMode(value);
+    await persist();
+  }
+
+  Future<void> setOnboardingSeen(bool value) async {
+    onboardingSeen.value = value;
     await persist();
   }
 

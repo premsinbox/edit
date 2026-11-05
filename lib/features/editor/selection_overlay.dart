@@ -9,7 +9,7 @@ import '../../core/widgets/app_icon.dart';
 import '../../core/widgets/canvas_handle.dart';
 import 'editor_controller.dart';
 
-const selectionPurple = CanvasSelectionStyle.accent;
+const selectionAccent = CanvasSelectionStyle.accent;
 
 /// Screen-space controls: their 36px touch targets never shrink with canvas zoom.
 /// This widget is used for every layer type and is never part of the renderer.
@@ -44,6 +44,8 @@ class ElementSelectionOverlay extends StatelessWidget {
     final actualWidth = (topRight - topLeft).distance,
         actualHeight = (bottomLeft - topLeft).distance;
     final width = actualWidth, height = actualHeight;
+    final isShortOrSmall =
+        width < 140 || height < 60 || math.max(width, height) < 110;
     final handles = {
       for (final h in ElementHandle.values)
         h: toScreen(ElementGeometry.handle(layer, canvas, h)),
@@ -127,28 +129,6 @@ class ElementSelectionOverlay extends StatelessWidget {
                 ),
               ),
             ),
-        if (!cropping &&
-            !controller.editingText.value &&
-            !layer.locked &&
-            (width < 110 || height < 32))
-          Positioned(
-            left: (rotation.dx - 74).clamp(
-              0.0,
-              math.max(0.0, viewport.width - 44),
-            ),
-            top: (rotation.dy - 22).clamp(
-              0.0,
-              math.max(0.0, viewport.height - 44),
-            ),
-            width: 44,
-            height: 44,
-            child: _MoveControl(
-              controller: controller,
-              layer: layer,
-              canvas: canvas,
-              toCanvas: toCanvas,
-            ),
-          ),
         if (!cropping && !controller.editingText.value)
           Positioned(
             left: rotation.dx - 18,
@@ -157,6 +137,28 @@ class ElementSelectionOverlay extends StatelessWidget {
             height: 36,
             child: _TransformControl(
               key: const ValueKey('rotation-handle'),
+              controller: controller,
+              layer: layer,
+              canvas: canvas,
+              toCanvas: toCanvas,
+            ),
+          ),
+        if (!cropping &&
+            !controller.editingText.value &&
+            !layer.locked &&
+            isShortOrSmall)
+          Positioned(
+            left: (rotation.dx + 22).clamp(
+              0.0,
+              math.max(0.0, viewport.width - 36),
+            ),
+            top: (rotation.dy - 18).clamp(
+              0.0,
+              math.max(0.0, viewport.height - 36),
+            ),
+            width: 36,
+            height: 36,
+            child: _MoveControl(
               controller: controller,
               layer: layer,
               canvas: canvas,
@@ -450,7 +452,7 @@ class _SelectionOutline extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint =
         Paint()
-          ..color = selectionPurple.withValues(alpha: locked ? .55 : 1)
+          ..color = selectionAccent.withValues(alpha: locked ? .55 : 1)
           ..strokeWidth = 1.3
           ..style = PaintingStyle.stroke;
     canvas.drawPath(Path()..addPolygon(corners, true), paint);
@@ -527,13 +529,28 @@ class _MoveControlState extends State<_MoveControl> {
       onPanEnd: (_) => widget.controller.endTransform(),
       onPanCancel: widget.controller.endTransform,
       child: Center(
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          elevation: 2,
-          shape: const CircleBorder(),
-          child: const Padding(
-            padding: EdgeInsets.all(7),
-            child: AppIcon('move', size: 20),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: CanvasSelectionStyle.accent,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x4000a884),
+                blurRadius: 7,
+                spreadRadius: 3,
+              ),
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: const Center(
+            child: AppIcon('move', size: 16, color: Colors.white),
           ),
         ),
       ),

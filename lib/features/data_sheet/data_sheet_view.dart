@@ -23,7 +23,7 @@ class DataSheetView extends GetView<DataSheetController> {
           colors = Theme.of(context).colorScheme;
       final adRows = AdListIndex(
         p.rows.length,
-        every: adPlacementsEnabled ? 12 : 0,
+        adPositions: adPlacementsEnabled ? const [1, 3] : const [],
       );
       final primary = p.layers.where((l) => l.isCode).firstOrNull;
       final primaryColumn =

@@ -141,31 +141,45 @@ class _SponsoredCardState extends State<SponsoredCard> {
       }
       if (!loaded) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.only(bottom: 12),
         child: BentoCard(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
-                  Expanded(
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    decoration: BoxDecoration(
+                      color:
+                          Theme.of(context).colorScheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                     child: Text(
-                      'Advertisement',
+                      'Ad',
                       style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
+                  const Spacer(),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints(minWidth: 24, minHeight: 24),
                     tooltip: 'Hide advertisement',
                     onPressed: close,
-                    icon: const AppIcon('close', size: 16),
+                    icon: const AppIcon('close', size: 14),
                   ),
                 ],
               ),
-              SizedBox(height: 140, child: AdWidget(ad: ad!)),
+              SizedBox(height: 90, child: AdWidget(ad: ad!)),
             ],
           ),
         ),
@@ -206,8 +220,10 @@ class _AdBannerDockState extends State<AdBannerDock> {
     final request = ++token;
     BannerAd? pending;
     try {
-      final measured = await AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
-      if (measured == null || !mounted || request != token) {
+      final measured =
+          await AdSize.getLargeAnchoredAdaptiveBannerAdSize(width) ??
+              AdSize.banner;
+      if (!mounted || request != token) {
         if (request == token) started = false;
         return;
       }
@@ -291,39 +307,69 @@ class _AdBannerDockState extends State<AdBannerDock> {
       if (!loaded || ad == null || size == null) return const SizedBox.shrink();
       return SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: BentoCard(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+        child: Container(
+          width: double.infinity,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+                width: 0.5,
+              ),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            Theme.of(context).colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
                       child: Text(
-                        'Advertisement',
-                        style: TextStyle(fontSize: 12),
+                        'Ad',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Hide banner',
-                      onPressed: () {
+                    GestureDetector(
+                      onTap: () {
                         AdsService.disposeAd(ad);
                         ad = null;
                         setState(() => closed = true);
                       },
-                      icon: const AppIcon('close', size: 16),
+                      child: Icon(
+                        Icons.close,
+                        size: 13,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
-                SizedBox(
-                  width: size!.width.toDouble(),
-                  height: size!.height.toDouble(),
-                  child: AdWidget(ad: ad!),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 1),
+              SizedBox(
+                width: size!.width.toDouble(),
+                height: size!.height.toDouble(),
+                child: AdWidget(ad: ad!),
+              ),
+            ],
           ),
         ),
       );

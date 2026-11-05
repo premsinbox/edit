@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_icon.dart';
 
 class CanvasSelectionStyle {
-  static const accent = Color(0xff8b3dff);
+  static const accent = Color(0xff00a884); // WhatsApp green accent
 }
 
 /// Shared visual for element transforms and the master-image crop workspace.
@@ -24,7 +24,7 @@ class CanvasHandleKnob extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 2),
         boxShadow: const [
-          BoxShadow(color: Color(0x408b3dff), blurRadius: 7, spreadRadius: 3),
+          BoxShadow(color: Color(0x4000a884), blurRadius: 7, spreadRadius: 3),
           BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1)),
         ],
       ),
